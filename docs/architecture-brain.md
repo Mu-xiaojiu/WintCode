@@ -115,7 +115,7 @@ perception / modules / pi_bridge / brain / vision / voice / memory
 | 角色 | 能力需求 | 云端接入方式 | 需要注意的变动点 |
 |---|---|---|---|
 | 屏幕理解（视觉） | 多模态视觉理解 | 调用一个支持视觉输入的云端 API（供应商未定，接口层做成可换 provider） | 供应商/模型会变，输出格式、图像尺寸限制、单价都可能不同，代码不能假设某一家的接口细节 |
-| 代码开发（喂给 Pi） | agentic coding / tool calling | Pi **已内置**支持一批主流云端 provider（`@earendil-works/pi-ai` 能按 `baseUrl` 自动识别 Cerebras/xAI/DeepSeek/Together AI 等，也原生支持 OpenAI/Anthropic 这类标准 provider）——比此前假设的"custom-provider 指向本地端点"更简单，云端场景下大概率**不需要**走 custom-provider 机制，直接用 Pi 自带的 provider 配置切换供应商即可 |
+| 代码开发（喂给 Pi） | agentic coding / tool calling | Pi **已内置**支持一批主流云端 provider（OpenAI/Anthropic/Google/DeepSeek/xAI/Cerebras/Together 等），这类直接用 Pi 自带 provider 配置切换即可、不需要写代码；但**本项目选定的 GLM / 第三方 OpenAI 兼容网关不在内置列表，必须写一个 custom-provider extension**，用 `pi.registerProvider()` 注册（`api: openai-completions` + `authHeader: true` + `baseUrl` 带网关 `/v1` + key 走环境变量）。2026-07-09 已用 GLM-5.2 + 第三方 New API 网关实跑验证，详见 `research/pi-glm-integration.md`。因此"Pi 云端 provider 接入"要按"内置 provider 走自带配置 / 非内置 provider 走 custom-provider extension"两条路径分别实现，provider 抽象层都需支持 |
 | 足部（若涉及模型能力） | 目前 `architecture-reliability.md` 的兜底设计（看门狗/黑名单/权限确认）本身不需要调用模型；未来如果加入需要模型判断的能力，同样按"云端 API、供应商可换"的原则接入 | 目前无具体需求，先记录原则，避免以后有人默认它该走本地 |
 
 **这一变化牵动的连锁影响（都需要同步更新，已分别处理）**：
@@ -142,7 +142,7 @@ perception / modules / pi_bridge / brain / vision / voice / memory
 大脑和 Pi 分别接不同性质的模型服务，接入方式不同，不要混为一谈：
 
 1. **大脑（本地）**：本地起一个 llama.cpp server（或 LM Studio），跑当前候选模型（如 Qwen3-32B，具体型号会变），暴露 OpenAI 兼容 API，大脑通过 `baseUrl` 配置指向它——见上文「四、」。
-2. **Pi（云端）**：Pi 通过其自带的 provider 配置指向选定的云端供应商（供应商未定，接口层做成可切换）——不是本地 custom-provider 指向本机 endpoint 那条路径。Pi 官方支持 custom provider 指向任意 OpenAI 兼容 endpoint（见 research 第 3 节），这一机制本身云端/本地通用，但云端场景下更简单：`@earendil-works/pi-ai` 已内置识别一批主流云端 provider，直接用 Pi 自带配置切换供应商即可，大概率不需要走 custom-provider 这一层。
+2. **Pi（云端）**：Pi 接云端供应商按"是否内置"分两条路径：① **内置 provider**（OpenAI/Anthropic/Google/DeepSeek/xAI/Cerebras/Together 等）——直接用 Pi 自带 provider 配置切换，不写代码；② **非内置 provider**（如本项目选定的 GLM / 第三方 OpenAI 兼容网关）——必须写一个 custom-provider extension（`pi.registerProvider()`）。**本项目走第②条**，extension 指向云端第三方网关（不是本地 endpoint），2026-07-09 已用 GLM-5.2 实跑验证，见 `research/pi-glm-integration.md`。配置要点：`api: openai-completions`、`authHeader: true`、`baseUrl` 带网关 `/v1`、key 走环境变量不写死。**修正此前"云端大概率不需要 custom-provider"的说法**——那句话只对内置 provider 成立，对 GLM/第三方网关不成立。
 3. **大脑触发 Pi**：大脑判断"这个请求该转给 Pi"时，**通过 `tokio::sync::mpsc` 直接调用 `pi_bridge` 的入口函数**（点对点请求-响应，不走事件总线——理由见上文「二、进程拓扑」第 3 点），而不是大脑自己去操作文件——保持"大脑不直接拥有高权限操作能力"的边界，高权限操作统一收口在 Pi 这一层，便于在 `architecture-reliability.md` 里做权限确认。这一条路由逻辑与 Pi 背后接的是本地还是云端模型无关，是纯粹的进程间调用设计。
 
 ## 六、开放问题（需要实操验证，不是已有定论）
@@ -156,4 +156,4 @@ perception / modules / pi_bridge / brain / vision / voice / memory
 
 ---
 
-*文档版本：v1.5 · 最后更新：2026-07-08（修订：用户确认语音快脑改回本地部署，理由是云端网络往返威胁"接话感"低延迟目标——这是"手臂默认云端"规则的唯一例外；同步更新进程拓扑表格行、4.1 显存调度新增子节（推荐大脑与语音快脑共享同一 MoE 模型实例，候选从 Qwen3-32B 稠密调整为 Qwen3-30B-A3B/Qwen3.6-35B-A3B/gpt-oss-20b 等 MoE）、4.2 表格移除语音快脑云端行并收窄连锁影响到两个云端手臂、开放问题同步更新）*
+*文档版本：v1.6 · 最后更新：2026-07-09（修订：GLM 接入实测——Pi 对 GLM / 第三方 OpenAI 兼容网关必须走 custom-provider extension，修正 4.2 表格与第五章"云端大概率不需要 custom-provider"的说法（该说法仅对 Pi 内置 provider 成立）；详见 `research/pi-glm-integration.md`。v1.5 的语音快脑改回本地部署等修订保持不变）*
