@@ -1,0 +1,22 @@
+[package]
+name = "aihelper"
+version = "0.1.0"
+description = "AIHelper - 模块化 AI 桌面助手"
+authors = ["wintjet"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# `_lib` 后缀保证 lib 名与 bin 名不冲突（Windows 上尤其需要，见 rust-lang/cargo#8519）
+name = "aihelper_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

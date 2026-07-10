@@ -1,0 +1,8 @@
+packages: []
+allowBuilds:
+  esbuild: set this to true or false
+# 允许 esbuild 跑安装脚本（装 native binary）
+onlyBuiltDependencies:
+  - esbuild
+# pnpm run 前不做依赖状态检查（避免 ignored-builds 阻塞 pnpm dev/build）
+verifyDepsBeforeRun: never
