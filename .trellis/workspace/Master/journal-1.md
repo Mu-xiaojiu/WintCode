@@ -42,3 +42,36 @@
 ### Next Steps
 
 - None - task complete
+
+
+## Session 2: 架构评审收尾 + GLM 接入实测
+
+**Date**: 2026-07-10
+**Task**: 架构评审收尾 + GLM 接入实测
+**Branch**: `master`
+
+### Summary
+
+收尾 arch-review-hw-advice 评审任务。该任务产出已全部落到 docs/architecture*.md（v1.5/v1.6）并提交：架构评审结论 + 本地模型选型建议 + GLM custom-provider 接入实测。spike/pi-glm 验证了 pi --mode rpc 的 JSONL 协议（prompt→message_update(text_delta)→agent_end，按 \n 分帧）和 custom-provider extension（registerProvider, openai-completions, authHeader, baseUrl 带 /v1），排除了阶段1最大技术风险。本会话仅做收尾（归档 + journal），无新代码。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f1122d4` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
