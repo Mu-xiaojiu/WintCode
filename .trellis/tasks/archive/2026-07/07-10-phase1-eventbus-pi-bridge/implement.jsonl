@@ -1,0 +1,4 @@
+{"file": "docs/architecture.md", "reason": "主架构：事件总线（4.1 broadcast/mpsc 分级、事件类型）、Pi 桥接（4.3 sidecar/rpc_client/protocol 契约、JSONL \n 分帧要求）、目录结构——实现 event_bus.rs / pi_bridge/ 的直接依据"}
+{"file": "docs/architecture-reliability.md", "reason": "事件总线可靠性分级 2.4（ChatMessage 不可丢 vs ScreenPerceived 可丢）、2.1 sidecar 退避重启、2.7 可观测日志、2.6 Pi 权限边界——决定 sidecar.rs / event_bus.rs / 日志行为"}
+{"file": ".trellis/tasks/archive/2026-07/07-07-arch-review-hw-advice/research/pi-glm-integration.md", "reason": "pi --mode rpc 的 JSONL 协议实测（prompt/message_update(text_delta)/agent_end，严格 \n 分帧非 readline）、GLM custom-provider 配置（openai-completions/authHeader/baseUrl 带 /v1/$GLM_API_KEY）、Windows/libuv 踩坑——rpc_client.rs / sidecar.rs / GLM extension 的第一手依据"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Rust↔前端跨层数据流（ChatStreamEvent 双端类型对齐、Tauri Channel 流式）——commands.rs 与前端 App.tsx 对接时的思维指南"}

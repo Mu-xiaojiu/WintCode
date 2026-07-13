@@ -1,0 +1,4 @@
+{"file": "docs/architecture.md", "reason": "核对实现是否符合 4.1 事件总线契约（broadcast/mpsc 分级、事件类型）与 4.3 Pi 桥接契约（sidecar/rpc_client/protocol、JSONL \n 分帧）"}
+{"file": "docs/architecture-reliability.md", "reason": "核对可靠性 AC：2.4 ChatMessage 不可丢/ScreenPerceived 可丢分级是否落地、2.1 sidecar 退避重启不刷屏、2.7 日志不打 key、2.6 权限边界是否标注推迟"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查是否复用已有抽象（EventBus、JsonlFramer、ChatStreamEvent）而非重复实现"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "检查 Rust↔前端跨层一致性：ChatStreamEvent 双端类型对齐、Channel 流式契约、错误传递"}
