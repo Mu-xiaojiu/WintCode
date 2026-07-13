@@ -75,3 +75,44 @@
 ### Next Steps
 
 - None - task complete
+
+
+## Session 3: 阶段1 事件总线 + Pi 桥接：Tauri↔Pi↔GLM 链路打通
+
+**Date**: 2026-07-13
+**Task**: 阶段1 事件总线 + Pi 桥接：Tauri↔Pi↔GLM 链路打通
+**Branch**: `master`
+
+### Summary
+
+实现 event_bus.rs（broadcast 可丢 + ChatMessage 经 Tauri ipc::Channel 无损交付的可靠性分级）与 pi_bridge/（sidecar 生命周期：lazy 启动/指数退避重启/退出 kill 无孤儿；JSONL rpc_client 只按 \n 分帧；protocol 事件解析 + 模型错误冒泡不静默）+ commands.rs send_chat_message 流式 + 前端最小对话界面。离线 19 tests / clippy / build 全绿；#[ignore] live 测试对真 pi+GLM 实测通过。
+
+关键发现（调试得来，已落 .trellis/spec/backend/pi-rpc-protocol.md）：
+1) GLM 第三方网关（New API 类，usage_source=anthropic，疑似 Claude 套壳）处理不了 pi 默认带 tools 的 agent 请求 → 422 bad_response_status_code。最简请求（无 tools）正常。Phase 1 chat 用 pi 的 --no-tools（SidecarConfig.enable_tools=false）解决；将来代码开发手臂需 tools 时必须换支持 tool-calling 的 provider。
+2) pi 把模型调用失败放在 message_end.message.stopReason=error + errorMessage 里——必须解析冒泡成 Error，否则用户只看到空回复（最初当未知事件跳过，422 被静默吞掉）。
+3) JSONL 严格按 \n(0x0A) 分帧，绝不能用 readline（U+2028/2029 会被误切）——pi 包自带 rpc.md 明确写了，已落实 + 单测。
+4) UI 流式是 token 级真流式（从左往右渐进出现证明逐条到达），但 GLM 启动有 ~2-3s（pi lazy 启动 + 模型 TTFT）+ 生成快视觉像 burst；首条消息的 pi 启动延迟未来可改预启动消除。
+
+GLM_API_KEY 只做存在性检查、值经父进程 env 继承，绝不落盘/进日志。
+
+### Main Changes
+
+- Detailed change bullets were not supplied; see the summary above.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `28aaa49` | (see git log) |
+
+### Testing
+
+- Validation was not recorded for this session.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
