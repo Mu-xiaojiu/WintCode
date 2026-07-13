@@ -1,49 +1,96 @@
 import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, Channel } from "@tauri-apps/api/core";
+import type { ChatStreamEvent } from "./types";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+interface Message {
+  role: "user" | "assistant";
+  text: string;
+}
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
+function App() {
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send() {
+    const message = input.trim();
+    if (!message || busy) return;
+
+    setInput("");
+    setError(null);
+    // 先把用户消息和一个空的助手消息占位推进流，delta 逐字拼到占位上。
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", text: message },
+      { role: "assistant", text: "" },
+    ]);
+    setBusy(true);
+
+    // Tauri 2 的 ipc::Channel：点对点、无损的流式通道。
+    const ch = new Channel<ChatStreamEvent>();
+    ch.onmessage = (e) => {
+      if (e.kind === "delta") {
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          if (last && last.role === "assistant") {
+            next[next.length - 1] = { role: "assistant", text: last.text + e.text };
+          }
+          return next;
+        });
+      } else if (e.kind === "done") {
+        setBusy(false);
+      } else if (e.kind === "error") {
+        setError(e.message);
+        setBusy(false);
+      }
+    };
+
+    try {
+      // Rust 命令参数 on_event → 前端 onEvent（Tauri 自动 snake_case ↔ camelCase）。
+      await invoke("send_chat_message", { message, onEvent: ch });
+    } catch (err) {
+      setError(String(err));
+      setBusy(false);
+    }
+  }
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void send();
   }
 
   return (
     <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+      <h1>AIHelper</h1>
+      <p className="muted">阶段1：Tauri ↔ Pi（GLM）端到端链路。输入一句话试试。</p>
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
+      <div className="chat-log">
+        {messages.map((m, i) => (
+          <div key={i} className={`chat-msg chat-msg-${m.role}`}>
+            <span className="chat-role">{m.role === "user" ? "你" : "Pi"}</span>
+            <span className="chat-text">{m.text}</span>
+          </div>
+        ))}
+        {busy && <div className="chat-busy">Pi 正在回复…</div>}
       </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
+      {error && <div className="chat-error">出错了：{error}</div>}
+
+      <form className="row" onSubmit={onSubmit}>
         <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
+          id="chat-input"
+          value={input}
+          onChange={(e) => setInput(e.currentTarget.value)}
+          placeholder="给 Pi 说点什么…"
+          disabled={busy}
         />
-        <button type="submit">Greet</button>
+        <button type="submit" disabled={busy || input.trim().length === 0}>
+          发送
+        </button>
       </form>
-      <p>{greetMsg}</p>
     </main>
   );
 }

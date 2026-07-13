@@ -20,3 +20,13 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 异步运行时：进程（spawn pi 子进程）、sync（Mutex/通道）、io-util（AsyncReadExt）、
+# macros（#[tokio::main]/spawn）、rt-multi-thread、time（退避 sleep）
+tokio = { version = "1", features = ["process", "sync", "io-util", "macros", "rt-multi-thread", "time"] }
+# 类型化错误（AppError）
+thiserror = "2"
+# 内部便捷错误传播
+anyhow = "1"
+# 结构化日志（sidecar 生命周期 / jsonl 解析错误可观测，对应 reliability 2.7）
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

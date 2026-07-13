@@ -19,6 +19,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Error Handling](./error-handling.md) | Error types, handling strategies | To fill |
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
 | [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | To fill |
+| [Pi RPC Protocol](./pi-rpc-protocol.md) | JSONL \n 分帧、事件解析/错误冒泡、`--no-tools` 网关 gotcha | ✅ Filled |
 
 ---
 
