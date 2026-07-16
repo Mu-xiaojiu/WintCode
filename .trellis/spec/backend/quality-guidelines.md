@@ -23,7 +23,7 @@ Rust serde 类型和前端 `src/types.ts` **手工对齐**（阶段1-2 没上 ts
 ## 新外部/平台 API → 先 spike
 
 接新外部依赖或平台 API（新 provider、Win32 子系统、第三方网关）**先写 spike 验证再锁设计**——别等实现期才发现 API 形状对不上。
-- 见 `research/spike-active-window.md`、`spike-foreground-hook.md`、`research/pi-glm-integration.md`。
+- 见 `research/spike-active-window.md`、`spike-foreground-hook.md`、`.trellis/tasks/07-16-brain-bridge-gateway/research/gateway-spike.md`。
 
 ## 隐私/安全自检
 

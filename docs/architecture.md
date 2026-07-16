@@ -1,5 +1,13 @@
 # AIHelper 架构设计文档
 
+> ⚠️ **本文档为历史架构记录，部分内容已过时。** 2026-07-16 起，Pi 已被移除，替换为
+> `brain_bridge`（通用 OpenAI 兼容网关）。本文档中关于 Pi、pi_bridge、pi-extensions、
+> GLM custom-provider 的描述均已失效，保留仅供历史参考。全面架构重写待项目重新设计后进行。
+> 当前实际架构：`brain_bridge` 驱动 `gateway.mjs`（Node.js 子进程），经 OpenAI 兼容
+> `/v1/chat/completions` SSE 流式接口连接可配置的云端 LLM 供应商。密钥走 keyring
+> （Windows Credential Manager），非敏感配置走 `brain-config.json`。详见
+> [`.trellis/spec/backend/brain-rpc-protocol.md`](../.trellis/spec/backend/brain-rpc-protocol.md)。
+
 > 一个基于 Tauri + Rust + React + Pi 实现的、可自主感知屏幕的模块化 AI 桌面助手。
 > 参考产品：[obeebee.com](https://obeebee.com/)（实时视觉感知 + 语音陪伴）。
 

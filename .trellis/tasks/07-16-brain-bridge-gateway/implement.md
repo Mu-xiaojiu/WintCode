@@ -155,11 +155,17 @@
   - e2e 测试 `send_chat_message_impl_streams_end_to_end_via_brain_bridge` 通过（mock 云端 9 Delta + Done）
   - 全仓库 `src-tauri/src/` 搜索 `pi_bridge`/`PiBridge`/`SidecarConfig` 零残留（仅 `.trellis/` 历史文档和 `docs/` 架构文档中有引用，后者阶段6处理）
 
-## 阶段6：spec 文档更新
+## 阶段6：spec 文档更新 ✅
 
-- [ ] `.trellis/spec/backend/pi-rpc-protocol.md` → 视新协议差异程度，改名为等价文件
-      （如 `brain-rpc-protocol.md`）并更新内容，或在原文件基础上大改
-- [ ] 检查 `.trellis/spec/backend/index.md` 有无指向旧文件名的链接需要同步
+- [x] `.trellis/spec/backend/pi-rpc-protocol.md` → 删除，新建 `brain-rpc-protocol.md`
+      （完整重写：JSONL 分帧、事件解析、网关子进程生命周期、keyring 凭据安全、相关代码索引）
+- [x] `.trellis/spec/backend/index.md` 链接同步（`pi-rpc-protocol.md` → `brain-rpc-protocol.md`，描述更新）
+- [x] `.trellis/spec/backend/directory-structure.md` 更新（pi_bridge/pi-extensions → brain_bridge）
+- [x] `.trellis/spec/backend/error-handling.md` 更新（AppError variant 文案 + 代码引用改为 brain_bridge）
+- [x] `.trellis/spec/backend/logging-guidelines.md` 更新（日志示例 + 代码引用改为 brain_bridge）
+- [x] `.trellis/spec/backend/quality-guidelines.md` 更新（research 引用改为 gateway-spike.md）
+- [x] `docs/architecture.md` / `docs/architecture-brain.md` 顶部添加迁移声明（Pi 已移除，全面重写待项目重新设计）
+- **验证点**：`.trellis/spec/backend/` 搜索 `pi_bridge`/`PiBridge`/`SidecarConfig`/`pi-rpc` 零残留
 
 ## 回滚点
 
