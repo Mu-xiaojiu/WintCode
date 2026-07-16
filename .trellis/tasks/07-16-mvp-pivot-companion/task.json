@@ -1,0 +1,33 @@
+{
+  "id": "mvp-pivot-companion",
+  "name": "mvp-pivot-companion",
+  "title": "MVP转型：砍代码手臂+通用大脑接入+companion化",
+  "description": "",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "Master",
+  "assignee": "Master",
+  "createdAt": "2026-07-16",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "07-16-brain-bridge-gateway",
+    "07-16-memory-subsystem-mvp",
+    "07-16-companion-reactor",
+    "07-16-live2d-importer-foundation",
+    "07-16-voice-pipeline-scaffold",
+    "07-16-docs-architecture-rewrite"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
