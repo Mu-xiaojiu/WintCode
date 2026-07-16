@@ -1,0 +1,10 @@
+{
+  "name": "brain-bridge-spike",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "dependencies": {
+    "ai": "^4",
+    "@ai-sdk/openai-compatible": "^0.1.0"
+  }
+}
