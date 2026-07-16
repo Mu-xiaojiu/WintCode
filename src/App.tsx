@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ChatStreamEvent, HistoryTurn, CompanionReaction } from "./types";
 import PerceptionIndicator from "./components/PerceptionIndicator";
 import SettingsPanel from "./components/SettingsPanel";
+import Live2DStage from "./components/Live2DStage";
 import "./App.css";
 
 interface Message {
@@ -118,6 +119,8 @@ function App() {
           <span className="companion-reaction-text">{reaction.text}</span>
         </div>
       )}
+
+      <Live2DStage />
 
       <div className="chat-log">
         {messages.map((m, i) => (

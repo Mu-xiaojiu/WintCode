@@ -7,6 +7,7 @@ mod perception;
 mod brain_bridge;
 mod memory;
 mod companion_reactor;
+mod live2d;
 
 use crate::commands::AppState;
 use crate::event_bus::EventBus;
@@ -108,7 +109,9 @@ pub fn run() {
             commands::get_brain_settings,
             commands::save_brain_settings,
             commands::clear_brain_api_key,
-            commands::get_conversation_history
+            commands::get_conversation_history,
+            live2d::scan_live2d_models,
+            live2d::get_live2d_model_dir
         ])
         .setup({
             let bus = bus.clone();

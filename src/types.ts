@@ -61,3 +61,16 @@ export interface CompanionReaction {
   scene: Scene;
   timestamp: number;
 }
+
+// Live2D 模型信息（对齐 `live2d::Live2DModel`，serde rename_all = "camelCase"）。
+// `scan_live2d_models` 命令的返回值——经过校验的有效模型。
+export interface Live2DModel {
+  name: string;
+  model3Path: string;
+  moc3Path: string;
+  textures: string[];
+  hasPhysics: boolean;
+  hasPose: boolean;
+  motionCount: number;
+  expressionCount: number;
+}
