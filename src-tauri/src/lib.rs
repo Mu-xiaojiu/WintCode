@@ -5,6 +5,7 @@ mod error;
 mod event_bus;
 mod perception;
 mod brain_bridge;
+mod memory;
 
 use crate::commands::AppState;
 use crate::event_bus::EventBus;
