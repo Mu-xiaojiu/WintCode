@@ -44,3 +44,11 @@ export interface BrainSettings {
   provider: string;
   hasApiKey: boolean;
 }
+
+// 对话历史轮次（对齐 `memory::store::Turn`，serde rename_all = "camelCase"）。
+// `get_conversation_history` 命令的返回值。
+export interface HistoryTurn {
+  turnIndex: number;
+  role: "user" | "assistant";
+  text: string;
+}

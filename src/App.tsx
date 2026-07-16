@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { invoke, Channel } from "@tauri-apps/api/core";
-import type { ChatStreamEvent } from "./types";
+import type { ChatStreamEvent, HistoryTurn } from "./types";
 import PerceptionIndicator from "./components/PerceptionIndicator";
 import SettingsPanel from "./components/SettingsPanel";
 import "./App.css";
@@ -16,6 +16,19 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+
+  // 启动时加载对话历史（跨重启持久化）。
+  useEffect(() => {
+    invoke<HistoryTurn[]>("get_conversation_history")
+      .then((turns) => {
+        const msgs: Message[] = turns.map((t) => ({
+          role: t.role,
+          text: t.text,
+        }));
+        setMessages(msgs);
+      })
+      .catch((err) => console.error("Failed to load history:", err));
+  }, []);
 
   async function send() {
     const message = input.trim();
@@ -73,7 +86,7 @@ function App() {
           ⚙ 设置
         </button>
       </div>
-      <p className="muted">阶段1：Tauri ↔ Pi（GLM）端到端链路。输入一句话试试。</p>
+      <p className="muted">通用大脑网关已就绪。输入一句话试试。</p>
 
       {showSettings && (
         <SettingsPanel onClose={() => setShowSettings(false)} />
@@ -84,11 +97,11 @@ function App() {
       <div className="chat-log">
         {messages.map((m, i) => (
           <div key={i} className={`chat-msg chat-msg-${m.role}`}>
-            <span className="chat-role">{m.role === "user" ? "你" : "Pi"}</span>
+            <span className="chat-role">{m.role === "user" ? "你" : "助手"}</span>
             <span className="chat-text">{m.text}</span>
           </div>
         ))}
-        {busy && <div className="chat-busy">Pi 正在回复…</div>}
+        {busy && <div className="chat-busy">助手正在回复…</div>}
       </div>
 
       {error && <div className="chat-error">出错了：{error}</div>}
@@ -98,7 +111,7 @@ function App() {
           id="chat-input"
           value={input}
           onChange={(e) => setInput(e.currentTarget.value)}
-          placeholder="给 Pi 说点什么…"
+          placeholder="说点什么…"
           disabled={busy}
         />
         <button type="submit" disabled={busy || input.trim().length === 0}>
