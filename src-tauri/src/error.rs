@@ -22,6 +22,9 @@ pub enum AppError {
 
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
+
+    #[error("credential store error: {0}")]
+    Credential(#[from] crate::brain_bridge::CredentialError),
 }
 
 impl From<AppError> for String {

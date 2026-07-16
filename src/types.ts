@@ -35,3 +35,12 @@ export interface ScreenCaptured {
   scene: Scene;
   capturedAt: number;
 }
+
+// 大脑网关设置（对齐 `commands.rs` 的 `BrainSettingsPayload`，serde rename_all = "camelCase"）。
+// `get_brain_settings` 命令的返回值——**不含 apiKey 明文**，`hasApiKey` 只是布尔状态。
+export interface BrainSettings {
+  baseUrl: string;
+  model: string;
+  provider: string;
+  hasApiKey: boolean;
+}

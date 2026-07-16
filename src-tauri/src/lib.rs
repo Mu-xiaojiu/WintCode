@@ -4,12 +4,12 @@ mod commands;
 mod error;
 mod event_bus;
 mod perception;
-mod pi_bridge;
+mod brain_bridge;
 
 use crate::commands::AppState;
 use crate::event_bus::EventBus;
 use crate::perception::foreground_hook::{self, ForegroundHookHandle};
-use crate::pi_bridge::{PiBridge, SidecarConfig};
+use crate::brain_bridge::{BrainBridge, BrainConfig};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -19,27 +19,33 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
-/// 解析 Pi sidecar 启动配置。
+/// 解析大脑网关脚本的绝对/相对路径。
 ///
-/// - `extension_path`：默认 `pi-extensions/glm-provider.ts`（相对当前工作目录，dev 期 cwd 为
-///   `src-tauri/`）；可被 `AIHELPER_PI_EXTENSION`（绝对路径）覆盖。
-///   TODO: 后续做正式配置面板时，把路径/provider/model 移到设置项（见 roadmap 阶段4）。
-/// - `provider`：本期固定 `glm`。
-/// - `model`：默认 `glm-5.2`，可被 `GLM_MODEL` 覆盖。
-///
-/// **注意**：`GLM_API_KEY` **不**在这里读取——它由父进程环境自动继承给 pi 子进程，
-/// Rust 端从不接触 key 的值（见 `pi_bridge::sidecar` 的凭据安全说明）。
-fn resolve_sidecar_config() -> SidecarConfig {
-    let extension_path = match std::env::var_os("AIHELPER_PI_EXTENSION") {
+/// 默认 `src/brain_bridge/gateway/gateway.mjs`（相对当前工作目录，dev 期 cwd 为
+/// `src-tauri/`）；可被 `AIHELPER_BRAIN_GATEWAY`（绝对路径）覆盖，供打包后的正式路径使用。
+fn resolve_gateway_script_path() -> PathBuf {
+    match std::env::var_os("AIHELPER_BRAIN_GATEWAY") {
         Some(p) => PathBuf::from(p),
-        None => PathBuf::from("pi-extensions/glm-provider.ts"),
-    };
-    let model = std::env::var("GLM_MODEL").unwrap_or_else(|_| "glm-5.2".to_string());
-    SidecarConfig {
-        extension_path,
-        provider: "glm".to_string(),
-        model,
-        enable_tools: false, // Phase 1 仅对话；当前网关不支持带 tools 的请求
+        None => PathBuf::from("src/brain_bridge/gateway/gateway.mjs"),
+    }
+}
+
+/// 解析大脑网关的初始配置（baseUrl/model/provider，**不含 apiKey**——密钥走
+/// `brain_bridge::credentials` 的系统安全存储，与这里的非敏感配置物理分开）。
+///
+/// 优先级：已保存的本地配置文件（`brain_bridge::config::load`，用户上次在设置面板保存过）
+/// > 环境变量（`BRAIN_BASE_URL`/`BRAIN_MODEL`/`BRAIN_PROVIDER`，供开发/测试场景快速指定）
+/// > 空默认值（`provider` 默认 `"openai-compatible"`，其余留空——留空时 `spawn_gateway`
+/// 会在 gateway.mjs 侧因缺 baseUrl 而返回明确的 `error` 消息，不会静默失败，
+/// 见 `gateway.mjs` 的 `buildProvider` 校验）。
+fn resolve_brain_config() -> BrainConfig {
+    if let Some(persisted) = brain_bridge::config::load() {
+        return persisted;
+    }
+    BrainConfig {
+        base_url: std::env::var("BRAIN_BASE_URL").unwrap_or_default(),
+        model: std::env::var("BRAIN_MODEL").unwrap_or_default(),
+        provider: std::env::var("BRAIN_PROVIDER").unwrap_or_else(|_| "openai-compatible".to_string()),
     }
 }
 
@@ -53,8 +59,8 @@ pub fn run() {
         .init();
 
     let bus = EventBus::new();
-    let pi_bridge = PiBridge::new(resolve_sidecar_config());
-    let pi_bridge_for_exit = pi_bridge.clone();
+    let brain_bridge = BrainBridge::new(resolve_gateway_script_path(), resolve_brain_config());
+    let brain_bridge_for_exit = brain_bridge.clone();
     let paused = Arc::new(AtomicBool::new(false));
 
     // hook handle 生命周期：setup 里起 hook（拿 receiver），Exit 回调里 shutdown。
@@ -67,13 +73,16 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             bus: bus.clone(),
-            pi_bridge,
+            brain_bridge,
             paused: paused.clone(),
         })
         .invoke_handler(tauri::generate_handler![
             greet,
             commands::send_chat_message,
-            commands::set_perception_paused
+            commands::set_perception_paused,
+            commands::get_brain_settings,
+            commands::save_brain_settings,
+            commands::clear_brain_api_key
         ])
         .setup({
             let bus = bus.clone();
@@ -123,8 +132,8 @@ pub fn run() {
                     if let Some(mut h) = hook_slot.lock().expect("hook slot poisoned").take() {
                         h.shutdown();
                     }
-                    // pi 子进程同步 kill（reliability 2.1，不留孤儿）。
-                    pi_bridge_for_exit.shutdown_sync();
+                    // 大脑网关子进程同步 kill（reliability 2.1，不留孤儿）。
+                    brain_bridge_for_exit.shutdown_sync();
                 }
             }
         });

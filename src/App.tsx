@@ -2,6 +2,7 @@ import { useState } from "react";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import type { ChatStreamEvent } from "./types";
 import PerceptionIndicator from "./components/PerceptionIndicator";
+import SettingsPanel from "./components/SettingsPanel";
 import "./App.css";
 
 interface Message {
@@ -14,6 +15,7 @@ function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
 
   async function send() {
     const message = input.trim();
@@ -65,8 +67,17 @@ function App() {
 
   return (
     <main className="container">
-      <h1>AIHelper</h1>
+      <div className="app-header-row">
+        <h1>AIHelper</h1>
+        <button type="button" onClick={() => setShowSettings(true)}>
+          ⚙ 设置
+        </button>
+      </div>
       <p className="muted">阶段1：Tauri ↔ Pi（GLM）端到端链路。输入一句话试试。</p>
+
+      {showSettings && (
+        <SettingsPanel onClose={() => setShowSettings(false)} />
+      )}
 
       <PerceptionIndicator />
 

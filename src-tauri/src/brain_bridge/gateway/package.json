@@ -1,0 +1,11 @@
+{
+  "name": "brain-bridge-gateway",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "轻量多供应商 LLM 网关子进程，由 Rust 侧 brain_bridge::sidecar 拉起。只做一件事：把 stdin 的 JSONL 出向消息（prompt/configure）转成 @ai-sdk/openai-compatible 调用，把结果流式转成 stdout 的 JSONL 入向消息（delta/end/error/configured）。不含任何编码 agent 工具集，不含系统提示词。",
+  "dependencies": {
+    "ai": "4.3.19",
+    "@ai-sdk/openai-compatible": "0.1.17"
+  }
+}
