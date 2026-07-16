@@ -136,6 +136,52 @@ button:disabled {
   font-size: 0.9em;
 }
 
+/* 感知状态指示器（阶段2a） */
+.perception-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 999px;
+  background-color: #ffffff;
+  font-size: 0.85em;
+  align-self: center;
+}
+
+.perception-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #39c25e;
+  flex-shrink: 0;
+}
+
+.perception-dot[data-paused="true"] {
+  background-color: #b9b9b9;
+}
+
+.perception-dot[data-blocked="true"] {
+  background-color: #d98a00;
+}
+
+.perception-state {
+  color: #555;
+}
+
+.perception-captured {
+  color: #888;
+  font-size: 0.9em;
+}
+
+.perception-toggle {
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 0.9em;
+  box-shadow: none;
+  border: 1px solid #d0d0d0;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     color: #f6f6f6;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import type { ChatStreamEvent } from "./types";
+import PerceptionIndicator from "./components/PerceptionIndicator";
 import "./App.css";
 
 interface Message {
@@ -66,6 +67,8 @@ function App() {
     <main className="container">
       <h1>AIHelper</h1>
       <p className="muted">阶段1：Tauri ↔ Pi（GLM）端到端链路。输入一句话试试。</p>
+
+      <PerceptionIndicator />
 
       <div className="chat-log">
         {messages.map((m, i) => (

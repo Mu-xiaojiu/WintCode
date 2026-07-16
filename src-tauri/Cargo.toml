@@ -30,3 +30,7 @@ anyhow = "1"
 # 结构化日志（sidecar 生命周期 / jsonl 解析错误可观测，对应 reliability 2.7）
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+windows = { version = "0.62.2", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Threading", "Win32_UI_Accessibility"] }
+xcap = "0.9.6"
+image = "0.25.10"
+base64 = "0.22.1"

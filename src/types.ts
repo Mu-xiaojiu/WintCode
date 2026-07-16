@@ -1,10 +1,37 @@
 // Rust↔前端手工对齐的类型（Phase 1 不上 ts-rs）。
 //
-// 与 `src-tauri/src/commands.rs` 的 `ChatStreamEvent` 对齐：
-//   - serde tag = `kind`，camelCase → {"kind":"delta","text":"..."} / {"kind":"done"} / {"kind":"error",...}
-//   - Rust 端是权威定义；改这里时务必同步改 Rust。
+// 与 `src-tauri/src/commands.rs` 对齐：
+//   - `ChatStreamEvent`：serde tag = `kind`，camelCase → {"kind":"delta","text":"..."} / ...
+//   - `Scene` / `PerceptionUpdate`：Rust 端是权威定义；改这里时务必同步改 Rust。
 
 export type ChatStreamEvent =
   | { kind: "delta"; text: string }
   | { kind: "done" }
   | { kind: "error"; message: string };
+
+// 场景判别（对齐 `event_bus.rs` 的 `Scene` 枚举，serde rename_all = "snake_case"）。
+// Rust serde snake_case → 编码 "coding" / "browsing" / ... / "file_explorer" / "unknown"。
+export type Scene =
+  | "coding"
+  | "browsing"
+  | "reading"
+  | "terminal"
+  | "file_explorer"
+  | "communication"
+  | "unknown";
+
+// 感知更新载荷（对齐 `commands.rs` 的 `PerceptionUpdatePayload`，serde rename_all = "camelCase"）。
+// 经 Tauri 事件 `perception-update` 推送；**UI 安全**——无 title、无 exe_path。
+export interface PerceptionUpdate {
+  processName: string;
+  scene: Scene;
+  blocked: boolean;
+}
+
+// 屏幕捕获载荷（对齐 `commands.rs` 的 `ScreenCapturedPayload`，serde rename_all = "camelCase"）。
+// 经 Tauri 事件 `screen-captured` 推送；**UI 安全，无 image**——image 只留在 Rust 侧 bus。
+export interface ScreenCaptured {
+  processName: string;
+  scene: Scene;
+  capturedAt: number;
+}
