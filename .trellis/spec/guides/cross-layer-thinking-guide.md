@@ -100,6 +100,24 @@ create one owner for:
 
 Rendering code may format fields, but it must not redefine the payload contract.
 
+### Mistake 5: Inventing a New Casing Convention for a New Payload
+
+**Bad**: Drafting a new Tauri event/command payload in a design doc using
+whatever casing feels natural (e.g. snake_case), without checking how sibling
+payloads in the same frontend component are already cased.
+
+**Good**: Before drafting a new cross-IPC payload, grep the target frontend
+file/component for existing event payload types it already consumes, and
+match their casing convention exactly.
+
+**Real-world example** (AIHelper, 2026-07-15): a task's `implement.md` drafted
+`ScreenCapturedPayload { process_name, scene, captured_at }` (no
+`rename_all`) and a matching snake_case TS type — while the same
+`PerceptionIndicator.tsx` component already consumed a sibling
+`perception-update` event with camelCase fields (`PerceptionUpdatePayload`
+had `#[serde(rename_all = "camelCase")]`). Caught during design review before
+implementation, not after. See `.trellis/spec/backend/screen-capture-perception.md` §5.
+
 ---
 
 ## Checklist for Cross-Layer Features
@@ -110,6 +128,8 @@ Before implementation:
 - [ ] Identified all layer boundaries
 - [ ] Defined format at each boundary
 - [ ] Decided where validation happens
+- [ ] For any new cross-IPC payload, checked sibling payloads in the same
+      consuming component for the established casing convention
 
 After implementation:
 

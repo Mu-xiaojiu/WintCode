@@ -17,7 +17,7 @@
 
 **规则**：**前端按钮是唯一 toggler 的状态，只在本地维护，不从事件流回灌**。Rust 侧（`AppState.paused`）由命令维护给后端任务读，但不进 perception 载荷。二者经 按钮→invoke→AtomicBool 保持一致。
 
-详见 `backend/win32-foreground-hook.md` §4。
+详见 `backend/win32-foreground-hook.md` §4（含 2026-07-15 复发排查记录：以后再遇到"要点两次"，先 grep 确认 `paused` 有没有被后续改动带回事件载荷，别先怀疑 WebView/浏览器内核）。
 
 ## 何时升级全局状态
 

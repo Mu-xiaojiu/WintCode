@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "新建 screen_capture.rs/change_detector.rs，遵守子系统=目录+mod.rs 门面 re-export 约定"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "截图失败（窗口失效/xcap 失败）按热路径 log+skip 不静默、不崩"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "硬约束：tracing 绝不打 image_base64/title/exe_path，只打 process_name/scene"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "cargo test/clippy -D warnings、Rust↔TS 跨层类型同步、新 crate 先 spike"}
+{"file": ".trellis/spec/backend/win32-foreground-hook.md", "reason": "2b 复用 2a 的 foreground_hook hwnd 流 + is_sensitive 黑名单 + paused 开关；含隐私与 paused 竞态教训"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用 2a 已有的 EventBus/run_perception/trigger/is_sensitive，不另造"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "ScreenPerceivedData(Rust serde) ↔ ScreenCaptured(TS types) 跨层数据流对齐"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "阶段 F：PerceptionIndicator 用 listen('screen-captured') + Tauri 事件订阅 cleanup"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "ScreenCaptured 类型手工对齐 Rust serde（snake_case），无 any"}
+{"file": ".trellis/tasks/07-15-phase2b-screen-capture/research/spike-screenshot.md", "reason": "截图核心结论：xcap Window.id()==HWND、capture_window 实现点、aHash 方案"}

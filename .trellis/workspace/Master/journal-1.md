@@ -116,3 +116,80 @@ GLM_API_KEY 只做存在性检查、值经父进程 env 继承，绝不落盘/�
 ### Next Steps
 
 - None - task complete
+
+
+## Session 4: 阶段2a 屏幕感知：活动窗口检测（Win32 + hook）
+
+**Date**: 2026-07-15
+**Task**: 阶段2a 屏幕感知：活动窗口检测（Win32 + hook）
+**Branch**: `master`
+
+### Summary
+
+实现 perception/ 模块：window_tracker（windows crate 调 Win32 拿标题/pid/exe 路径 + classify_scene 场景判别）、foreground_hook（SetWinEventHook 事件驱动——专用线程+PeekMessageW+thread_local 回调解决 extern fn 无捕获+HWND→isize 跨 channel+AtomicBool 干净 shutdown）、trigger 去抖、run_perception（消费 hook 流→去抖→黑名单 redact→publish WindowFocused，可注入 fetcher 便于单测）。事件总线加 WindowFocused 变体（可丢 broadcast，含 blocked）。commands 加 perception bridge（bus→perception-update，UI 安全载荷无 title/exe）+ set_perception_paused。前端 PerceptionIndicator。lib.rs 用 Arc<Mutex<Option<handle>>> slot 解决 hook 生命周期（setup 写入/Exit take-shutdown）。
+
+两个 spike 先行验证（像阶段1 的 GLM spike）：拿窗口数据 + hook 链路，零意外。
+
+关键发现/教训（已落 .trellis/spec/backend/win32-foreground-hook.md）：
+1) windows crate v0.62 的 API 坑：HWND 是 *mut c_void 用 .0.is_null()（非 ==0）、PeekMessageW（无统一 PeekMessage）、EVENT_SYSTEM_FOREGROUND/WINEVENT_OUTOFCONTEXT 常量未导出要用字面量 0x3/0x0、hook 在 Win32_UI_Accessibility feature。
+2) hook 线程模型：OUTOFCONTEXT 事件要安装线程跑消息循环；PeekMessage 抽队列时即触发回调（无需 GetMessage/DispatchMessage）；回调 extern system fn 无捕获→用 thread_local 存 Sender；HWND 非 Send→转 isize 跨 channel。
+3) **pause 竞态**（live 调试发现）：perception-update 载荷带 paused + 前端 setPaused(p.paused) 会和按钮乐观翻转竞态——点按钮→应用获焦→hook 触发旧 paused 事件→覆盖。修复：paused 移出载荷，按钮本地维护（前端唯一 toggler 的状态别从事件流回灌）。
+4) 隐私（reliability 2.5）：tracing 绝不打 title/exe、黑名单 redact、跨 IPC 最小暴露（只发 process_name/scene/blocked）。
+
+40 tests/clippy/build 全绿；live 验证通过（Alt-Tab 跟随、暂停一次点击生效、关闭无孤儿）。截图/视觉验证由用户完成。
+
+### Main Changes
+
+- Detailed change bullets were not supplied; see the summary above.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `1a8a103` | (see git log) |
+
+### Testing
+
+- Validation was not recorded for this session.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
+
+
+## Session 5: 收尾杂项：trellis 工具提交 + 完成 bootstrap-guidelines
+
+**Date**: 2026-07-15
+**Task**: 收尾杂项：trellis 工具提交 + 完成 bootstrap-guidelines
+**Branch**: `master`
+
+### Summary
+
+两件独立收尾：① 提交会话前 trellis update 带来的工具改动（0.6.5→0.6.6，hooks/scripts/workflow/skills，f7cc428），之前一直游离在工作树里。② 执行完 00-bootstrap-guidelines：填充全部 11 个占位 spec（backend: directory-structure/database(N/A yet)/error-handling/logging/quality；frontend: directory-structure/component/hook/state-management/type-safety/quality），全部基于阶段1-2 真实代码 + 文件引用 + 踩过的坑（pause 竞态、JSONL \n 分帧、隐私不打 title/exe、失败不静默），不写理想化。spec 索引标记 ✅ Filled，bootstrap 任务 finish+archive。现在 .trellis/spec/ 是真内容（含此前的 pi-rpc-protocol + win32-foreground-hook 两篇专题），后续 sub-agent 会按 jsonl manifest 自动加载这些约定。
+
+### Main Changes
+
+- Detailed change bullets were not supplied; see the summary above.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f7cc428` | (see git log) |
+| `148fe00` | (see git log) |
+
+### Testing
+
+- Validation was not recorded for this session.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

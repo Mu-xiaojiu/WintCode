@@ -230,12 +230,12 @@ AIHelper/
 5. 前端基础对话界面（发消息、收 Pi 回复）
 6. **验收**：UI 里输入文字，Pi 能回复 → Tauri↔Pi 链路通
 
-### 阶段 2：屏幕感知（让助手"看得见"）
+### 阶段 2：屏幕感知（让助手"看得见"）✅ 已完成（2a: `07-13-phase2-window-perception`，2b: `07-15-phase2b-screen-capture`，均已归档至 `.trellis/tasks/archive/2026-07/`）
 7. 实现 `window_tracker`（先支持 Windows）
 8. 实现 `screen_capture` + `change_detector`
 9. 实现 `trigger`（先做"窗口焦点切换"触发器）
 10. 感知事件接入事件总线，前端显示感知状态指示器
-11. **验收**：切换到 VSCode，助手能检测到并在 UI 显示"你在写代码"
+11. **验收**：切换到 VSCode，助手能检测到并在 UI 显示"你在写代码" —— 2026-07-16 实测通过：`pnpm tauri dev` 实机切换到 VSCode，日志确认 `process_name=Code, scene=Coding`，`window changed` → `screen captured` 链路正常触发，前端指示器同步刷新。
 
 ### 阶段 3：第一个功能模块（code_advisor）
 12. 定义 `Module` trait 和模块注册表

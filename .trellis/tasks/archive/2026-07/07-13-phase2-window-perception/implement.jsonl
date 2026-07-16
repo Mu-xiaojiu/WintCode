@@ -1,0 +1,5 @@
+{"file": "docs/architecture.md", "reason": "4.2 感知引擎：window_tracker（标题/进程/路径、场景判别）、trigger（焦点切换）的职责契约——实现 perception/ 的直接依据"}
+{"file": "docs/architecture-reliability.md", "reason": "2.5 隐私：窗口标题敏感、敏感窗口黑名单、暂停开关、不落盘——决定 perception 的过滤/日志/暂停行为"}
+{"file": ".trellis/tasks/07-13-phase2-window-perception/research/spike-active-window.md", "reason": "windows crate 拿窗口数据的实测：依赖/features、HWND 判空(.0.is_null())、标题/pid/exe 路径的 API 调用——window_tracker.rs 第一手依据"}
+{"file": ".trellis/tasks/07-13-phase2-window-perception/research/spike-foreground-hook.md", "reason": "SetWinEventHook 实测：需 Win32_UI_Accessibility feature、常量用字面量、PeekMessageW、回调签名、线程模型(专用线程+PeekMessage+AtomicBool shutdown)、回调 try_send 桥接——foreground_hook.rs 第一手依据"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Rust→前端跨层（WindowFocused serde ↔ PerceptionUpdate TS 类型、Tauri event emit/listen）——commands bridge 与前端指示器对接的思维指南"}

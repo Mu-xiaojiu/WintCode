@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "检查 cargo test/clippy -D warnings、Rust↔TS 跨层类型同步"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "重点 grep 检查：image_base64/title/exe 不进日志、截图不落盘"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "检查截图失败路径不静默、不 panic"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查前端 pnpm build 过 + review 清单"}
+{"file": ".trellis/tasks/07-15-phase2b-screen-capture/research/spike-screenshot.md", "reason": "对照 spike 结论检查实现一致（xcap id 对接 hwnd、aHash 方案）"}

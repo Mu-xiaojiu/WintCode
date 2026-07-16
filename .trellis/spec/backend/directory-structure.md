@@ -1,12 +1,12 @@
 # Directory Structure
 
-> Rust 后端（Tauri 主进程）代码组织。当前覆盖阶段1（事件总线+Pi 桥接）+ 阶段2a（屏幕感知）。
+> Rust 后端（Tauri 主进程）代码组织。当前覆盖阶段1（事件总线+Pi 桥接）+ 阶段2a（屏幕感知：窗口追踪）+ 阶段2b（屏幕感知：截图+变化检测）。
 
 ## 目录布局
 
 ```
 src-tauri/
-├── Cargo.toml              # 依赖；windows crate 的 Win32 features 在这里
+├── Cargo.toml              # 依赖；windows crate 的 Win32 features 在这里；xcap/image/base64（2b 截图）
 ├── tauri.conf.json
 ├── pi-extensions/          # pi 加载的 TS extension（如 glm-provider.ts），运行时由 pi 读取
 └── src/
@@ -15,7 +15,8 @@ src-tauri/
     ├── error.rs            # AppError（thiserror）+ Result 别名
     ├── event_bus.rs        # EventBus（tokio broadcast）+ Event 枚举 + 各 *Data
     ├── commands.rs         # #[tauri::command] + AppState + 流式/事件载荷类型
-    ├── perception/         # 屏幕感知（window_tracker / foreground_hook / trigger / mod 门面）
+    ├── perception/         # 屏幕感知：window_tracker / foreground_hook / trigger（2a）+
+    │                       # screen_capture / change_detector（2b）+ mod 门面
     └── pi_bridge/          # Pi RPC 桥接（sidecar / rpc_client / protocol / mod 门面）
 ```
 

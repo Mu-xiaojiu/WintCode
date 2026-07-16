@@ -1,0 +1,4 @@
+{"file": "docs/architecture.md", "reason": "核对实现是否符合 4.2 感知引擎契约（window_tracker 字段、trigger 焦点切换、事件进总线）"}
+{"file": "docs/architecture-reliability.md", "reason": "核对隐私 AC（2.5）：title/exe 不进日志、不落盘；敏感黑名单；暂停开关；前端最小暴露"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查复用阶段1 的 EventBus（不另造）、WindowFocused 走 broadcast 可丢语义"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "检查 Rust↔前端跨层一致性：PerceptionUpdate 双端类型对齐、Tauri event 契约、Scene 枚举 snake_case"}

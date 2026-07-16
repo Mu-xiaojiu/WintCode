@@ -1,0 +1,8 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "新建 tray.rs/shortcuts.rs，遵守模块拆分约定"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "热键注册失败按热路径 log+skip，不 panic"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "toggle_paused 日志级别用 info（状态变化类），不打敏感信息"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "cargo build/clippy -D warnings、Rust↔TS 跨层类型同步"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "PerceptionPausedChanged 类型手工对齐 Rust serde camelCase"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "PerceptionIndicator 改造：去掉本地乐观翻转，改依赖事件回显"}
+{"file": "docs/architecture-reliability.md", "reason": "2.5 节暂停开关随时可达的原始要求，本任务补齐这个缺口"}
