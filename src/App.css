@@ -182,6 +182,41 @@ button:disabled {
   border: 1px solid #d0d0d0;
 }
 
+/* Companion 反应气泡（自动吐槽弹幕） */
+.companion-reaction {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: #fff8e1;
+  border: 1px solid #ffe082;
+  font-size: 0.9em;
+  color: #5d4037;
+  animation: companion-reaction-in 0.3s ease-out;
+}
+
+.companion-reaction-icon {
+  flex-shrink: 0;
+  font-size: 1.1em;
+}
+
+.companion-reaction-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@keyframes companion-reaction-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* 顶部标题栏（含设置入口按钮） */
 .app-header-row {
   display: flex;
@@ -293,5 +328,11 @@ button:disabled {
 
   .settings-form label {
     color: #b0b0b0;
+  }
+
+  .companion-reaction {
+    background-color: #3d3520;
+    border-color: #5d5028;
+    color: #e0d0a8;
   }
 }

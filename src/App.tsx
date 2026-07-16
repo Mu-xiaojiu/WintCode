@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { invoke, Channel } from "@tauri-apps/api/core";
-import type { ChatStreamEvent, HistoryTurn } from "./types";
+import { listen } from "@tauri-apps/api/event";
+import type { ChatStreamEvent, HistoryTurn, CompanionReaction } from "./types";
 import PerceptionIndicator from "./components/PerceptionIndicator";
 import SettingsPanel from "./components/SettingsPanel";
 import "./App.css";
@@ -16,6 +17,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [reaction, setReaction] = useState<CompanionReaction | null>(null);
 
   // 启动时加载对话历史（跨重启持久化）。
   useEffect(() => {
@@ -28,6 +30,22 @@ function App() {
         setMessages(msgs);
       })
       .catch((err) => console.error("Failed to load history:", err));
+  }, []);
+
+  // 监听 companion 反应事件（companion 自动冒出的吐槽）。
+  // 反应 8 秒后自动淡出，避免长期挂在界面上。
+  useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const unlisten = listen<CompanionReaction>("companion-reaction", (event) => {
+      setReaction(event.payload);
+      if (timeoutId) clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => setReaction(null), 8000);
+    });
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      // listen 返回的是一个 Promise<UnlistenFn>，清理时需 then。
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
   }, []);
 
   async function send() {
@@ -93,6 +111,13 @@ function App() {
       )}
 
       <PerceptionIndicator />
+
+      {reaction && (
+        <div className="companion-reaction">
+          <span className="companion-reaction-icon">💬</span>
+          <span className="companion-reaction-text">{reaction.text}</span>
+        </div>
+      )}
 
       <div className="chat-log">
         {messages.map((m, i) => (

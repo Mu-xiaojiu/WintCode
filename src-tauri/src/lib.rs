@@ -6,6 +6,7 @@ mod event_bus;
 mod perception;
 mod brain_bridge;
 mod memory;
+mod companion_reactor;
 
 use crate::commands::AppState;
 use crate::event_bus::EventBus;
@@ -96,7 +97,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             bus: bus.clone(),
-            brain_bridge,
+            brain_bridge: brain_bridge.clone(),
             paused: paused.clone(),
             session,
         })
@@ -113,6 +114,7 @@ pub fn run() {
             let bus = bus.clone();
             let paused = paused.clone();
             let hook_slot = hook_handle_slot.clone();
+            let brain_bridge_for_reactor = brain_bridge.clone();
             move |app| {
                 // 起前台窗口 hook（专用 OS 线程 + SetWinEventHook），拿 receiver。
                 let (hook_rx, hook_handle) = foreground_hook::start();
@@ -141,6 +143,16 @@ pub fn run() {
                 tauri::async_runtime::spawn(commands::run_screen_captured_bridge(
                     app.handle().clone(),
                     bus.clone(),
+                ));
+
+                // Companion 反应器：订阅 bus → 冷却/概率闸门 → brain_bridge 生成吐槽 →
+                // emit companion-reaction 给前端。与 perception bridge / screen-captured bridge
+                // 各自独立订阅，互不干扰。brain_bridge 的 prompt_lock 保证与聊天请求串行化。
+                tauri::async_runtime::spawn(companion_reactor::run_companion_reactor(
+                    app.handle().clone(),
+                    bus.clone(),
+                    brain_bridge_for_reactor.clone(),
+                    companion_reactor::CompanionReactorConfig::default(),
                 ));
 
                 Ok(())

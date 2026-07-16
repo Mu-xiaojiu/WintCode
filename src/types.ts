@@ -52,3 +52,12 @@ export interface HistoryTurn {
   role: "user" | "assistant";
   text: string;
 }
+
+// Companion 反应载荷（对齐 `companion_reactor::CompanionReactionPayload`，
+// serde rename_all = "camelCase"）。
+// 经 Tauri 事件 `companion-reaction` 推送——companion 自动冒出的吐槽/评论。
+export interface CompanionReaction {
+  text: string;
+  scene: Scene;
+  timestamp: number;
+}
