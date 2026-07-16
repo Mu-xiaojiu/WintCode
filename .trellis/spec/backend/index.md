@@ -14,11 +14,11 @@ This directory contains guidelines for backend development. Fill in each file wi
 
 | Guide | Description | Status |
 |-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Database Guidelines](./database-guidelines.md) | ORM patterns, queries, migrations | To fill |
-| [Error Handling](./error-handling.md) | Error types, handling strategies | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | To fill |
+| [Directory Structure](./directory-structure.md) | 模块布局、子系统=目录+mod.rs 门面、命名 | ✅ Filled |
+| [Database Guidelines](./database-guidelines.md) | 当前无 DB（记忆系统阶段5+），记录未来计划 | ✅ Filled (N/A yet) |
+| [Error Handling](./error-handling.md) | AppError(thiserror)、热路径 log+skip、失败不静默 | ✅ Filled |
+| [Quality Guidelines](./quality-guidelines.md) | cargo test/clippy -D warnings、跨层类型同步、新 API 先 spike | ✅ Filled |
+| [Logging Guidelines](./logging-guidelines.md) | tracing 结构化字段、绝不打凭据/标题/exe | ✅ Filled |
 | [Pi RPC Protocol](./pi-rpc-protocol.md) | JSONL \n 分帧、事件解析/错误冒泡、`--no-tools` 网关 gotcha | ✅ Filled |
 
 ---

@@ -1,54 +1,38 @@
 # Directory Structure
 
-> How backend code is organized in this project.
+> Rust 后端（Tauri 主进程）代码组织。当前覆盖阶段1（事件总线+Pi 桥接）+ 阶段2a（屏幕感知）。
 
----
-
-## Overview
-
-<!--
-Document your project's backend directory structure here.
-
-Questions to answer:
-- How are modules/packages organized?
-- Where does business logic live?
-- Where are API endpoints defined?
-- How are utilities and helpers organized?
--->
-
-(To be filled by the team)
-
----
-
-## Directory Layout
+## 目录布局
 
 ```
-<!-- Replace with your actual structure -->
-src/
-├── ...
-└── ...
+src-tauri/
+├── Cargo.toml              # 依赖；windows crate 的 Win32 features 在这里
+├── tauri.conf.json
+├── pi-extensions/          # pi 加载的 TS extension（如 glm-provider.ts），运行时由 pi 读取
+└── src/
+    ├── main.rs             # bin 入口，只调 aihelper_lib::run()
+    ├── lib.rs              # run()：tracing 初始化、AppState 装配、Tauri Builder、生命周期钩子
+    ├── error.rs            # AppError（thiserror）+ Result 别名
+    ├── event_bus.rs        # EventBus（tokio broadcast）+ Event 枚举 + 各 *Data
+    ├── commands.rs         # #[tauri::command] + AppState + 流式/事件载荷类型
+    ├── perception/         # 屏幕感知（window_tracker / foreground_hook / trigger / mod 门面）
+    └── pi_bridge/          # Pi RPC 桥接（sidecar / rpc_client / protocol / mod 门面）
 ```
 
----
+## 模块组织约定
 
-## Module Organization
+- **每个子系统 = 一个目录 + `mod.rs` 门面**：门面声明子模块、re-export 公开 API；外部只走门面，不直接捅内部文件。见 `perception/mod.rs`、`pi_bridge/mod.rs`。
+- **跨模块依赖走门面 re-export**，避免反向依赖（如 `perception` 用 `event_bus::Scene`，不反向）。`perception/mod.rs` 顶部 `pub use` 体现了这点。
+- **对外类型放最底层**：事件数据类型（`Scene`、`WindowFocusedData`、`ChatMessageData`）定义在 `event_bus.rs`，上下游都从这里取，避免循环依赖。
+- **新子系统**：新建目录 + `mod.rs` 门面 + 在 `lib.rs` 加 `mod <name>;`。参考 `perception/` 的结构。
 
-<!-- How should new features/modules be organized? -->
+## 命名
 
-(To be filled by the team)
+- 文件/目录：`snake_case`（`window_tracker.rs`、`foreground_hook.rs`）。
+- 子系统目录用领域名（`perception`、`pi_bridge`），不用技术名。
 
----
+## 示例
 
-## Naming Conventions
-
-<!-- File and folder naming rules -->
-
-(To be filled by the team)
-
----
-
-## Examples
-
-<!-- Link to well-organized modules as examples -->
-
-(To be filled by the team)
+- 模块门面 + re-export：`src/perception/mod.rs`
+- 事件类型集中定义：`src/event_bus.rs`
+- Tauri 装配 + 生命周期：`src/lib.rs`

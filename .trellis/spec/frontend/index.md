@@ -14,12 +14,12 @@ This directory contains guidelines for frontend development. Fill in each file w
 
 | Guide | Description | Status |
 |-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+| [Directory Structure](./directory-structure.md) | src/ 布局、组件放 components/、类型集中 types.ts | ✅ Filled |
+| [Component Guidelines](./component-guidelines.md) | 函数组件、Tauri invoke/Channel/listen、aria | ✅ Filled |
+| [Hook Guidelines](./hook-guidelines.md) | useState/useEffect、Tauri 订阅 cleanup 模式 | ✅ Filled |
+| [State Management](./state-management.md) | useState 无全局库；UI 本地状态别从事件流回灌（竞态教训） | ✅ Filled |
+| [Quality Guidelines](./quality-guidelines.md) | pnpm build 过、跨层类型同步、review 清单 | ✅ Filled |
+| [Type Safety](./type-safety.md) | strict、types.ts 手工对齐 Rust serde、无 any | ✅ Filled |
 
 ---
 

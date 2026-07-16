@@ -1,51 +1,38 @@
 # Logging Guidelines
 
-> How logging is done in this project.
+> Rust 后端日志约定。库：`tracing` + `tracing_subscriber`（fmt，env_filter）。
 
----
+## 初始化
 
-## Overview
+`src/lib.rs::run()` 初始化：`EnvFilter` 默认 `info,aihelper_lib=debug`，可被 `RUST_LOG` 覆盖。`#[ignore]` live 测试自己 `try_init` 一个 subscriber（否则日志被吞——阶段1 调试踩过）。
 
-<!--
-Document your project's logging conventions here.
+## 级别
 
-Questions to answer:
-- What logging library do you use?
-- What are the log levels and when to use each?
-- What should be logged?
-- What should NOT be logged (PII, secrets)?
--->
+| 级别 | 用途 | 例 |
+|---|---|---|
+| `info` | 生命周期/状态：子系统启停、重要状态变化 | `pi sidecar started`、`perception: initial foreground`、`perception paused state changed` |
+| `warn` | 可恢复异常：退避重启、解析失败、join 失败 | `pi sidecar exited; will back off`、`failed to parse pi rpc line` |
+| `debug` | 单事件粒度：原始行、逐事件 | `pi stdout line`、`perception: window changed` |
+| `error` | （当前少用；不可恢复才用） | — |
 
-(To be filled by the team)
+## 结构化字段
 
----
+用结构化字段，不要字符串拼接：
 
-## Log Levels
+```rust
+tracing::info!(provider = %cfg.provider, model = %cfg.model, "pi sidecar started");
+tracing::warn!(restarts = n, "pi sidecar exited; will back off before restart");
+```
 
-<!-- When to use each level: debug, info, warn, error -->
+## 绝不进日志（关键）
 
-(To be filled by the team)
+- **`GLM_API_KEY` 等凭据**：绝不进日志/参数/配置（见 `pi-rpc-protocol.md` §4）。
+- **窗口标题 / exe 路径**：敏感，绝不进日志（见 `win32-foreground-hook.md` §5）。感知日志只打 `process_name` / `scene` / `pid`。
+- **用户对话内容**：`ChatMessage` 文本不进日志。
 
----
+写完碰敏感数据的代码，**grep 一遍确认**（如 `grep -rn "tracing::" src-tauri/src/perception/ | grep -iE "title|exe_path"` 应为空）。这是硬约束（`architecture-reliability.md` 2.5）。
 
-## Structured Logging
+## 示例
 
-<!-- Log format, required fields -->
-
-(To be filled by the team)
-
----
-
-## What to Log
-
-<!-- Important events to log -->
-
-(To be filled by the team)
-
----
-
-## What NOT to Log
-
-<!-- Sensitive data, PII, secrets -->
-
-(To be filled by the team)
+- 初始化 + filter：`src/lib.rs::run()`
+- 结构化字段 + 不打敏感字段：`src/perception/mod.rs::run_perception`、`src/pi_bridge/sidecar.rs`

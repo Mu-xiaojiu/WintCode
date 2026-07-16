@@ -1,51 +1,24 @@
 # Database Guidelines
 
-> Database patterns and conventions for this project.
+> **当前状态：项目尚无数据库。** 本文件记录未来计划，不是已有约定——别照此写 ORM 代码。
 
----
+## 现状
 
-## Overview
+阶段1/2 不涉及任何数据库。对话历史目前只在内存事件总线流转（`EventBus` best-effort，见 `event_bus.rs` 的 `TODO(memory)` 注释）。
 
-<!--
-Document your project's database conventions here.
+## 未来计划（设计输入，未落地）
 
-Questions to answer:
-- What ORM/query library do you use?
-- How are migrations managed?
-- What are the naming conventions for tables/columns?
-- How do you handle transactions?
--->
+按 `docs/architecture-memory.md`（记忆子系统，阶段5+）：
+- **rusqlite + sqlite-vec**：对话历史 + 长期记忆 + 向量检索。
+- 跑在 Tauri 主进程内的异步任务里（非独立服务）。
+- embedding 复用大脑的本地模型服务（HTTP `/v1/embeddings`）。
 
-(To be filled by the team)
+## 落地时要补的
 
----
+等真正引入数据库时，在这里补：
+- ORM/查询库（rusqlite 的封装方式）、迁移管理。
+- 表/列/索引命名约定。
+- 事务模式。
+- **本地存储加密**（`architecture-reliability.md` 2.5：对话历史/记忆库落盘需加密，明文是数据泄露风险）。
 
-## Query Patterns
-
-<!-- How should queries be written? Batch operations? -->
-
-(To be filled by the team)
-
----
-
-## Migrations
-
-<!-- How to create and run migrations -->
-
-(To be filled by the team)
-
----
-
-## Naming Conventions
-
-<!-- Table names, column names, index names -->
-
-(To be filled by the team)
-
----
-
-## Common Mistakes
-
-<!-- Database-related mistakes your team has made -->
-
-(To be filled by the team)
+> 现在**不要**为"看起来完整"而编造 ORM/迁移约定——记现实，不记理想（bootstrap 原则）。
