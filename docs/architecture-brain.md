@@ -1,163 +1,253 @@
-# AIHelper 架构设计文档 · 大脑（本地大模型与任务分发）
+# AIHelper 架构设计文档 · AI 网关（brain_bridge）
 
-> ⚠️ **本文档为历史架构记录，部分内容已过时。** 2026-07-16 起，Pi 已被移除，替换为
-> `brain_bridge`（通用 OpenAI 兼容网关）。本文档中关于 Pi、pi_bridge、GLM custom-provider
-> 的描述均已失效，保留仅供历史参考。全面架构重写待项目重新设计后进行。
-
-> 本文档是 `architecture.md` 的配套子文档，聚焦"大脑"——日常对话与任务分发的核心引擎。主文档聚焦当前 MVP（感知 + code_advisor + translator），大脑相关能力尚未实现，本文档是设计输入，落地顺序见主文档「五、分阶段实现路线」。
-
-## 一、大脑与 Pi 的关系（先把定位讲清楚）
-
-`architecture.md` v1.0 曾把 Pi（`@earendil-works/pi-coding-agent`）设定为唯一 AI 引擎，同时驱动对话、屏幕理解、代码建议。调研后（见 `.trellis/tasks/07-07-arch-review-hw-advice/research/pi-coding-agent.md`）明确了 Pi 的真实定位：
-
-- Pi 底层是通用 agent 工具包（多 provider LLM API + agent runtime + 可扩展工具系统），技术上能接本地模型（官方 custom-provider 机制，支持 Ollama / vLLM / LM Studio 等 OpenAI 兼容端点），也能接受图片输入。
-- 但 Pi 打包的产品默认形态——系统提示词、默认工具集（read/write/edit/bash）——是照着"终端编码 agent"设计的，UX 和心智模型都是"改代码"，不是"日常聊天"。把它改造成通用对话大脑技术上可行，但需要真实的扩展开发投入，不是切个配置项的事。
-- Pi **默认没有权限/沙箱边界**，以启动它的用户权限运行，无内建操作确认机制。
-
-**结论**：Pi 专职承担"手臂"里的**代码开发**这一个角色；"大脑"（日常对话 + 任务分发）另起一个基于本地通用模型的独立组件，两者并列，不复用同一个 agent 实例。
-
-## 二、进程拓扑（所有运行时与通信方式）
-
-`architecture.md` 只画了"Tauri 主进程 + Pi sidecar"两个进程，但随着大脑、语音、记忆、模型服务陆续加入，实际涉及多个运行时。这张图是后续所有编码工作的地基——不先把这个画清，模块化会落空。
-
-> ⚠️ 下图区分了"本地"和"云端"两类模型服务——**大脑**（对话/路由）和**语音手臂**（STT/TTS/语音快脑，2026-07-07 用户明确要求语音走本地，理由是云端网络往返会破坏低延迟"接话感"）连的是本机的本地模型服务；**Pi**（代码开发手臂）和**视觉理解**（屏幕理解手臂）连的是云端 API，不在本机跑模型。语音手臂的 STT/TTS 本来就打算本地跑（低延迟是它们存在的理由）；负责生成对话文本的"语音快脑"这次也改回本地——这意味着大脑和语音快脑**两个本地模型会争抢同一块 24GB 显存**，见下方「四、」的显存调度小节，这是本次改动重新引入的真实硬件约束。
-
-```
-AIHelper 主进程（Rust / Tauri）
-event_bus (tokio broadcast/mpsc)
-perception / modules / pi_bridge / brain / vision / voice / memory
-
-[本地部署，共享同一块 24GB 显存——见下方「四、」显存调度]
-  brain (Rust agent loop)   ──HTTP(OpenAI兼容)──▶  本地模型服务 (llama.cpp server / Ollama / LM Studio)
-  voice 语音快脑 (Rust)      ──HTTP(OpenAI兼容)──▶  同一本地模型服务（同实例热切换 或 各自独立实例，待定）
-  voice STT/TTS (Rust)       本地进程内调用 whisper.cpp / Kokoro，不占用 LLM 显存预算
-  memory embedding (Rust)   ──HTTP──▶ 本地模型服务的 /v1/embeddings 端点（复用大脑的实例）
-
-[云端部署，供应商各自独立配置]
-  pi_bridge (Rust) ──stdin/stdout JSONL──▶ Pi (Node.js sidecar) ──HTTPS──▶ 云端 API（供应商A，Pi 的代码模型）
-  vision (Rust，规划中)                                          ──HTTPS──▶ 云端 API（供应商B，视觉理解模型，可与A相同也可不同）
-
-  brain ──tokio mpsc(函数调用,非总线)──▶ pi_bridge（点对点请求-响应，理由见下方「几个关键设计决策」第 3 点）
-```
-
-**各运行时清单与通信方式：**
-
-| 运行时 | 语言 | 进程形态 | 与主进程的通信方式 | 模型部署 |
-|---|---|---|---|---|
-| Tauri 主进程 | Rust | 宿主进程 | — | — |
-| Pi（代码开发手臂） | Node.js | **sidecar 子进程** | stdin/stdout JSONL（见 `architecture.md` 4.3） | **云端**，Pi 内部再连供应商 API |
-| 本地模型服务（大脑用） | C++ | **独立进程**（用户已运行的本地服务） | HTTP，OpenAI 兼容 API（`/v1/chat/completions` 等） | 本地，仅服务大脑 + embedding |
-| 大脑 agent loop | Rust | **主进程内的异步任务** | 不跨进程，直接 `reqwest` 调本地模型服务的 HTTP 端点；大脑逻辑跑在事件总线/通道里 | **本地** |
-| 视觉理解 | Rust | **主进程内的异步任务**（规划中） | 直接 `reqwest` 调云端视觉 API（HTTPS） | **云端** |
-| 记忆子系统 | Rust | **主进程内的异步任务** | 直接 `rusqlite` 访问本地 SQLite；embedding 通过 HTTP 调本地模型服务 | 本地（embedding 复用大脑的本地模型服务） |
-| 语音手臂 | Rust + 模型 | 主进程内异步任务 + whisper.cpp/Kokoro 各自的运行时 | STT/TTS 本地进程内调用；语音快脑走 HTTP 调本地模型服务（与大脑共享，见下方「四、」显存调度） | **全部本地**（STT/TTS + 语音快脑，详见 `architecture-voice.md`） |
-
-**几个关键设计决策：**
-
-1. **大脑不走 sidecar**：brain 的 agent loop 用 Rust 原生 `reqwest` + `tokio` 实现，直接调本地模型服务的 HTTP 端点（OpenAI 兼容）。不把大脑做成第三个 sidecar——避免"为了调一个模型再起一个 Node/Python 子进程"的多一层开销。Pi 之所以是 sidecar，是因为它自带完整 agent runtime + 工具系统，重写成本高；大脑没有这个包袱。这条决策与大脑本地/Pi 云端的部署差异无关，纯粹是进程形态的选择。
-
-2. **大脑的本地模型服务是"用户已运行的外部依赖"，不归 AIHelper 启动**：用户按 `hardware-model-landscape.md` 的建议起一个 llama.cpp server（或 Ollama / LM Studio），AIHelper 通过 `baseUrl` 配置指向它。**理由**：模型加载占显存大、生命周期长，和"用完即关"的 Pi sidecar 不同；让用户掌控模型服务更符合"本地优先"定位，也避免 AIHelper 管理模型加载/卸载的复杂度。这一条**只适用于大脑**——Pi、视觉理解走云端 API，没有"本地服务是否已启动"这个问题，取而代之的是"云端 API 是否可达/鉴权是否有效"，可靠性影响见 `architecture-reliability.md` 2.1（已更新覆盖两种故障类别）。
-
-3. **大脑触发 Pi 走"函数调用"而非事件总线**：大脑判断"这个请求该转给代码开发手臂"时，通过 `tokio::sync::mpsc` 直接调用 `pi_bridge` 的入口函数（带返回值的请求-响应），而不是广播事件——因为这是"点对点请求并等待结果"，不是"通知所有订阅者"。事件总线留给"广播给多个未知订阅者"的场景（如 ScreenPerceived）。这条设计与 Pi 背后连本地还是云端无关。
-
-4. **embedding 复用大脑的本地模型服务**：记忆子系统需要的 embedding 不另起服务，调同一个（大脑用的）llama.cpp server 的 `/v1/embeddings` 端点（llama-server 支持 `--embedding` 加载 embedding 模型）。显存/算力与大脑对话模型共享同一进程，由 llama-server 内部调度。embedding 保持本地，不受"手臂云端化"影响——它不是手臂，是记忆子系统的支撑能力。
-
-## 三、大脑的职责
-
-1. **日常对话**：接收用户文本/语音输入，做通用对话响应。
-2. **任务分发（路由）**：判断一个请求应该由谁处理——自己直接回答，还是转发给某个"手臂"（屏幕感知建议、语音、代码开发/Pi）。
-3. **记忆调用方**：向记忆子系统（见 `architecture-memory.md`）请求相关历史/长期记忆，拼装最终 prompt。
-
-当前 `architecture.md` 的 `Module` trait（`handles()` 订阅事件）是"手臂被动订阅事件"的模型，没有"大脑主动决定调用谁"的路由逻辑——这是需要新增的架构组件，建议叫 `Router`，或者更自然地：把每个手臂暴露成大脑的一个"工具"，让大脑用 function calling 决定调用谁。后者更灵活，也更符合"大脑分发任务"的直觉，避免再造一套独立的路由规则引擎。
-
-### 与现有 `Module.system_prompt()` 的职责边界（重要）
-
-`architecture.md` 4.4 的 Module trait 里，每个模块自带一个 `system_prompt()` 字段；而大脑用 function calling 分发时，prompt 又是大脑拼装的——**两者都管 prompt，必须划清边界，否则会冲突**。约定如下：
-
-| 角色 | 负责拼装什么 | 形态 |
-|---|---|---|
-| 大脑 | 主 system prompt（对话人设 + 路由总指令）+ 把各手臂注册成 tools 的 schema | 完整 prompt 的骨架 |
-| 模块的 `system_prompt()` | **片段**：该手臂被大脑选中后，附加到 prompt 的"能力说明/约束" | 片段，非完整 prompt |
-
-也就是说：模块的 `system_prompt()` 是"我被调用了，请按这些规则执行"的**约束片段**（比如 code_advisor 的"输出 Markdown，不要夸夸其谈"），不是独立的完整 system prompt。**MVP 过渡期**（大脑尚未实现）模块可以临时自己拼完整 prompt 直接调 Pi/模型，但要在 trait 实现里注释标注"过渡设计，大脑接入后改回片段"。
-
-## 四、模型选型：大脑 + 语音快脑本地，其余手臂/足部云端（关键澄清，型号与供应商都预期会变）
-
-> ⚠️ **三层澄清，都要记住，之前的版本把这几层都写错过**：
-> 1. **大脑**是本地部署，但具体型号不锁定、预期会随时间更换——4.1 的表格是当前一份基于硬件条件推算的参考候选，不是固定选型；以后换型号是正常演进，不需要因此改架构。
-> 2. **语音快脑**（语音手臂里负责生成对话文本的部分）2026-07-07 由用户明确改回**本地部署**，理由是云端 API 的网络往返会威胁"接话感"这个低延迟体验目标——这是"手臂默认走云端"这条规则目前**唯一的例外**，且与大脑共享同一块 24GB 显存，见 4.1「显存调度」。
-> 3. 其余**手臂**（屏幕理解/视觉、代码开发/Pi）和**足部**（若未来用到模型能力）仍统一走**云端 API**，不在本机跑模型；供应商和具体模型同样不锁定、预期会变。4.2 里出现的任何具体厂商/型号名称，都只是"这类能力长什么样"的示例，不是选定的供应商，代码里不能硬编码某一家的专属请求格式。
->
-> 对架构的直接要求：**所有模型接入点都做成可配置的 provider 抽象**（型号名、API base、认证方式是配置项，不是写死的常量）——大脑/语音快脑换本地模型是改 baseUrl/模型名配置，其余手臂换云端供应商是改 provider 配置，都不该动核心代码。
-
-### 4.1 大脑 + 语音快脑：共享同一本地模型（当前候选，预期会更换）
-
-详细数据和依据见 `.trellis/tasks/07-07-arch-review-hw-advice/research/hardware-model-landscape.md` 和 `research/voice-pipeline.md`。**语音快脑改回本地后，"大脑选型"和"语音快脑选型"不再是两个独立问题**——两者共享同一块 24GB 显存，现实中大概率要共用同一个常驻模型实例，选型必须同时满足"日常对话/路由质量"和"语音级低延迟"两个要求，不能只挑"最聪明"的模型。
-
-| 角色 | 当前候选（会更换，非固定选型） | 多模态 | 理由 |
-|---|---|---|---|
-| 大脑 + 语音快脑（常驻显存，共享同一实例） | **Qwen3-30B-A3B-Instruct-2507** 或 **Qwen3.6-35B-A3B**（MoE，总参数~30-35B/激活~3B，量化后显存约 14-18GB） | ❌ 纯文本 | MoE 激活参数小，首 token 延迟量级接近语音场景要求，同时总参数量不小，日常对话/路由质量足够；一个模型同时满足大脑和语音快脑，不需要两个模型抢显存。**gpt-oss-20b**（MoE 总21B/激活3.6B，MXFP4 量化约 12-16GB，官方称质量对齐 o3-mini）是备选 |
-| 大脑·深度任务档（按需切换，不常驻） | **Qwen3-32B**（Q4_K_M，约 20GB） | ❌ 纯文本 | 复杂分析/代码审查这类不要求"接话感"的深度任务，可以接受几秒的模型切换延迟；与常驻的快档模型二选一同时加载，不能同时全速常驻（约 20GB + 约 16GB > 24GB） |
-
-**推理引擎**：Windows + 7900XTX 上优先用 **llama.cpp（Vulkan 后端）或 LM Studio**，不要指望 ROCm 在 Windows/RDNA3 上开箱即用（官方口径是"会失望"，Linux/WSL2 才是 ROCm 全功能体验路线）。这是引擎/硬件层面的建议，不随具体型号变化而变化。
-
-#### 显存调度（语音快脑改回本地后重新引入的真实约束）
-
-`architecture.md`「二、进程拓扑」已标注大脑和语音快脑"共享同一块 24GB 显存"。有两条路径：
-
-1. **【推荐，本文档当前基线】同一实例，两个角色共用**：大脑和语音快脑指向同一个本地模型服务（同一个 llama.cpp server 进程）。日常文字对话走大脑的 agent loop + 路由逻辑；语音场景走一条更短的低延迟生成路径（跳过工具调用规划，直接产出口语化回复），但打的是同一个模型实例。好处：只占一份显存（~14-18GB，24GB 里给 KV cache/embedding 留有余量），不存在两个模型抢显存的问题，也不存在"语音要用时模型还没加载好"的冷启动风险。代价：常驻模型不能选"更聪明但更慢"的大稠密模型，选型必须优先满足语音的低延迟要求——这也是上表候选从此前的 Qwen3-32B 稠密模型改成 MoE 的原因。深度任务如果需要更强模型，走"按需切换"（上表第二行），接受额外加载延迟。
-2. **【不推荐】两个独立实例常驻**：大脑用更大/更强的稠密模型，语音快脑单独用一个更小模型，两者都常驻显存。问题：24GB 大概率装不下"大稠密大脑 + 独立语音模型"这个组合，且要多维护一个模型服务/一套 prompt 体系；除非未来升级到显存更大的显卡，否则不现实。
-
-如果后续实测发现"一个模型两用"在语音场景的响应速度或对话质量上有明显妥协，需要回头和用户讨论是否值得为语音单独匀出显存预算（代价是压缩大脑候选模型的规模）——本文档不假设这个问题已有定论，只给出当前基线。
-
-**硬件影响**：24GB 显存要同时容纳"共享的大脑/语音快脑模型 + KV cache + embedding 服务"，比"只装一个大脑模型"更紧张，但 14-18GB 的 MoE 模型仍留有几 GB 余量；32GB 系统内存依旧是比显存更硬的约束，若想让深度任务档模型更大、或未来接入更多本地能力，加内存到 64GB+ 是更根本的解法。
-
-### 4.2 其余手臂 / 足部：云端 API（供应商与型号均可更换，不锁定）
-
-语音快脑已移入 4.1（本地，与大脑共享显存），本节只覆盖仍然走云端的两个手臂 + 足部：
-
-| 角色 | 能力需求 | 云端接入方式 | 需要注意的变动点 |
-|---|---|---|---|
-| 屏幕理解（视觉） | 多模态视觉理解 | 调用一个支持视觉输入的云端 API（供应商未定，接口层做成可换 provider） | 供应商/模型会变，输出格式、图像尺寸限制、单价都可能不同，代码不能假设某一家的接口细节 |
-| 代码开发（喂给 Pi） | agentic coding / tool calling | Pi **已内置**支持一批主流云端 provider（OpenAI/Anthropic/Google/DeepSeek/xAI/Cerebras/Together 等），这类直接用 Pi 自带 provider 配置切换即可、不需要写代码；但**本项目选定的 GLM / 第三方 OpenAI 兼容网关不在内置列表，必须写一个 custom-provider extension**，用 `pi.registerProvider()` 注册（`api: openai-completions` + `authHeader: true` + `baseUrl` 带网关 `/v1` + key 走环境变量）。2026-07-09 已用 GLM-5.2 + 第三方 New API 网关实跑验证，详见 `research/pi-glm-integration.md`。因此"Pi 云端 provider 接入"要按"内置 provider 走自带配置 / 非内置 provider 走 custom-provider extension"两条路径分别实现，provider 抽象层都需支持 |
-| 足部（若涉及模型能力） | 目前 `architecture-reliability.md` 的兜底设计（看门狗/黑名单/权限确认）本身不需要调用模型；未来如果加入需要模型判断的能力，同样按"云端 API、供应商可换"的原则接入 | 目前无具体需求，先记录原则，避免以后有人默认它该走本地 |
-
-**这一变化牵动的连锁影响（都需要同步更新，已分别处理）**：
-- **显存调度从"不存在"变回"存在，但范围收窄到两个角色"**：语音快脑改回本地后，"大脑+语音快脑"两个角色共享 24GB 显存的问题重新出现（见 4.1「显存调度」），但不是此前"四个模型抢显存"那么复杂——视觉理解和 Pi 代码模型仍然云端化，不占本机显存。
-- **网络依赖收窄到两个手臂**：视觉理解和 Pi 依赖网络连通性和云端服务可用性，`architecture-reliability.md` 覆盖这两个手臂的云端故障类别（超时/限流/鉴权失败/服务商中断）；语音快脑现在是本地故障类别（进程崩溃/显存不足），和这两个手臂不同。
-- **成本考量收窄到两个手臂**：视觉理解按截图触发频率计费、Pi 按代码任务计费，需要设调用频率上限/预算监控；语音快脑改回本地后不再产生云端 token 费用。
-- **数据出站边界更精确**：截图、代码上下文只要走视觉理解/Pi 就会离开本机；语音对话（转写文本 + 生成的回复）现在默认留在本机，除非用户主动把某次语音请求路由给需要云端能力的手臂。
-- **API key 安全存储收窄到两个云端接入点**：视觉理解、Pi 需要 API key，语音快脑不再需要。
-
-以上五点已在 `architecture-reliability.md` 对应更新，见该文档。
-
-### 屏幕理解归属（架构层面的澄清，与具体供应商无关）
-
-`architecture.md` v1.0 的核心数据流假设"截图发给 Pi 看懂"。这里要澄清的不是"Pi 能不能看图"——research（`pi-coding-agent.md` 第4节）确认 Pi 协议层面支持图片输入，**能否看图完全取决于配置给它的模型是否具备视觉能力，这是一个开放的配置选择，不是 Pi 的固有限制**。真正的架构问题是职责边界：即便给 Pi 配一个支持视觉的云端模型，"看图 + 改代码"混在同一个 agent 里，也会让 Pi 偏离"专注代码开发"的定位（详见本文档开头的结论）。因此：
-
-- **屏幕截图的多模态理解，建议由一个独立的云端视觉 API 承担**，不与代码开发模型绑定——不论 Pi 最终接的供应商是否支持视觉，都保持这个职责分离。
-- **方案**：`perception/` 截图后，由一个独立的"视觉理解"调用（HTTP 调所选的云端视觉 API，不走 Pi），把截图转成结构化文字描述（"用户在 VSCode 编辑 Rust 代码，当前光标在第 42 行，有一处 borrow checker 报错……"）。
-- **大脑接入后**：视觉理解能力并入大脑的工具集（作为大脑的一个"工具"被 function-calling 调用），或继续独立调用——具体形态待大脑路由机制定型后再定。Pi 始终只接收"已经转成文字的上下文 + 改代码指令"，不直接看图——保持 Pi 专注代码开发的定位。
-
-**为什么不让 Pi 通过 `@smoose/pi-vision` 扩展看图？** research 第 4 节提到这个扩展可以把图片转文字喂给主模型，但那本质上是"Pi 内部再调一个视觉模型"——不如直接在 Rust 主进程里做这一步，少绕一层 Node.js，延迟和可控性都更好，也更方便统一管理云端 API 调用的成本和日志。
-
-## 五、大脑与 Pi 的接入方式（大脑本地、Pi 云端，两条链路分开配置）
-
-大脑和 Pi 分别接不同性质的模型服务，接入方式不同，不要混为一谈：
-
-1. **大脑（本地）**：本地起一个 llama.cpp server（或 LM Studio），跑当前候选模型（如 Qwen3-32B，具体型号会变），暴露 OpenAI 兼容 API，大脑通过 `baseUrl` 配置指向它——见上文「四、」。
-2. **Pi（云端）**：Pi 接云端供应商按"是否内置"分两条路径：① **内置 provider**（OpenAI/Anthropic/Google/DeepSeek/xAI/Cerebras/Together 等）——直接用 Pi 自带 provider 配置切换，不写代码；② **非内置 provider**（如本项目选定的 GLM / 第三方 OpenAI 兼容网关）——必须写一个 custom-provider extension（`pi.registerProvider()`）。**本项目走第②条**，extension 指向云端第三方网关（不是本地 endpoint），2026-07-09 已用 GLM-5.2 实跑验证，见 `research/pi-glm-integration.md`。配置要点：`api: openai-completions`、`authHeader: true`、`baseUrl` 带网关 `/v1`、key 走环境变量不写死。**修正此前"云端大概率不需要 custom-provider"的说法**——那句话只对内置 provider 成立，对 GLM/第三方网关不成立。
-3. **大脑触发 Pi**：大脑判断"这个请求该转给 Pi"时，**通过 `tokio::sync::mpsc` 直接调用 `pi_bridge` 的入口函数**（点对点请求-响应，不走事件总线——理由见上文「二、进程拓扑」第 3 点），而不是大脑自己去操作文件——保持"大脑不直接拥有高权限操作能力"的边界，高权限操作统一收口在 Pi 这一层，便于在 `architecture-reliability.md` 里做权限确认。这一条路由逻辑与 Pi 背后接的是本地还是云端模型无关，是纯粹的进程间调用设计。
-
-## 六、开放问题（需要实操验证，不是已有定论）
-
-- Pi 的云端 provider 配置需要实际跑一遍验证（当前结论基于官方文档的 WebSearch 摘要整合，未逐字通读原文，见 research 文件的 Caveats）。
-- 大脑到手臂的路由机制（Router / function-calling 分发）目前只有方向性建议，需要单独产出 `design.md` 才能进入实现。
-- **云端视觉 API 的延迟未评估**：此前"视觉理解热切换加载耗时"是本地模型场景的问题，改走云端 API 后加载耗时不存在了，但换成了"网络往返延迟 + 云端排队时间"，具体数字取决于选定的供应商，需要实测；如果感知触发频率较高（比如频繁切换窗口），高频调用云端视觉 API 的延迟和成本都需要提前评估，可能需要限流（比如"变化检测判定值得看"之外再加一层调用频率上限）。
-- **云端供应商选型本身是待办事项**：视觉理解、Pi 代码开发两个云端接入点，具体选哪家供应商都还没定，需要单独按"延迟要求 / 价格 / 是否支持所需能力（视觉输入、tool calling 等）"评估，本文档只给出"云端、可配置、供应商会变"这个架构约束，不预设具体供应商。
-- **"大脑+语音快脑共用一个模型实例"是本文档给出的推荐方案，尚未实测验证**：需要拿到候选 MoE 模型（Qwen3-30B-A3B-Instruct-2507 / Qwen3.6-35B-A3B / gpt-oss-20b）实际跑一遍语音场景，确认首 token 延迟和对话质量是否同时达标；如果发现二者不可兼得，需要回头和用户讨论是否值得为语音单独匀出显存预算，见 4.1「显存调度」。
-- **以上大脑/语音快脑候选模型型号仅为当前参考，非用户已确认的选型**——是本次评审中调研方基于硬件条件给出的推算建议；正式落地前需要用户确认，并做小规模实测验证 tok/s、显存实际占用、tool-calling 兼容性；且预期未来会随更优模型出现而更换，架构上不能假设"选定后就不会再变"。
+> 配套子文档，聚焦 AIHelper 的**唯一 AI 出口**——brain_bridge 网关。所有需要 LLM 能力的模块（对话、陪伴反应、未来的语音和记忆摘要）都通过 brain_bridge 调用云端 LLM，不各自直连。
 
 ---
 
-*文档版本：v1.6 · 最后更新：2026-07-09（修订：GLM 接入实测——Pi 对 GLM / 第三方 OpenAI 兼容网关必须走 custom-provider extension，修正 4.2 表格与第五章"云端大概率不需要 custom-provider"的说法（该说法仅对 Pi 内置 provider 成立）；详见 `research/pi-glm-integration.md`。v1.5 的语音快脑改回本地部署等修订保持不变）*
+## 一、设计目标
+
+### 1.1 为什么需要一个"网关"层
+
+AIHelper 的 Rust 主进程不能直接 `cargo add` 调用云端 LLM——原因不是"Rust 不能发 HTTP"，而是**云端 LLM 的 SSE 流式解析和 OpenAI 兼容协议适配在 Node.js 生态中最成熟**（`@ai-sdk/openai-compatible` 库已经处理了 SSE 分帧、增量解析、错误恢复、供应商差异等大量边界情况）。纯 Rust 重写这套逻辑的工程成本远高于"起一个 Node.js 子进程做桥接"。
+
+因此架构选择：**Rust 主进程通过 JSONL over stdin/stdout 驱动一个 Node.js 子进程（gateway.mjs），由后者处理 OpenAI 兼容 SSE 流式请求，逐 token 回传 JSONL 消息**。
+
+### 1.2 为什么不直连，而要"一个网关服务所有模块"
+
+- **密钥统一管理**：API key 只存在 keyring（Windows Credential Manager）里，只有 brain_bridge 的 `credentials.rs` 读取并传给 gateway.mjs，其他模块（companion_reactor、未来的 voice/memory）不需要知道密钥。
+- **配置统一管理**：baseUrl / model / provider 只存一份 `brain-config.json`，改一处全局生效。
+- **请求串行化**：`BrainBridge` 内部的 prompt 锁保证多个模块的 LLM 请求不会并发打到同一云端 API（避免 rate limit）。
+- **故障统一兜底**：gateway.mjs 子进程崩溃，只需 brain_bridge 的 sidecar 管理器处理重启，不影响其他模块。
+
+---
+
+## 二、进程拓扑
+
+```
+┌─────────────────────────────────────────────────────┐
+│  AIHelper (Tauri 2 · Rust 主进程)                    │
+│                                                     │
+│  ┌──────────────┐     ┌──────────────────────────┐  │
+│  │ commands.rs  │     │     brain_bridge/        │  │
+│  │ (Tauri 命令)  │────▶│                          │  │
+│  │              │     │  ┌─────────────────────┐ │  │
+│  │ send_chat    │     │  │  BrainBridge (门面)  │ │  │
+│  │ get_settings │     │  │  - chat_stream()    │ │  │
+│  │ save_settings│     │  │  - prompt_lock      │ │  │
+│  │              │     │  └───────┬─────────────┘ │  │
+│  └──────────────┘     │          │               │  │
+│                       │  ┌───────▼─────────────┐ │  │
+│  ┌──────────────┐     │  │  sidecar.rs         │ │  │
+│  │ companion_   │     │  │  (启动/监控子进程)    │ │  │
+│  │ reactor      │────▶│  └───────┬─────────────┘ │  │
+│  └──────────────┘     │          │ stdin/stdout  │  │
+│                       │  ┌───────▼─────────────┐ │  │
+│  ┌──────────────┐     │  │  rpc_client.rs      │ │  │
+│  │ voice (骨架)  │────▶│  │  (JSONL 读写)        │ │  │
+│  └──────────────┘     │  └───────┬─────────────┘ │  │
+│                       │          │               │  │
+│                       │  ┌───────▼─────────────┐ │  │
+│                       │  │  config.rs          │ │  │
+│                       │  │  credentials.rs     │ │  │
+│                       │  │  (brain-config.json │ │  │
+│                       │  │   + keyring)        │ │  │
+│                       │  └─────────────────────┘ │  │
+│                       └──────────────────────────┘  │
+└──────────────────────────────┬──────────────────────┘
+                               │ stdin/stdout (JSONL)
+┌──────────────────────────────▼──────────────────────┐
+│  Node.js 子进程 (gateway.mjs)                        │
+│                                                     │
+│  接收 JSONL ChatRequest                             │
+│    → 读取 apiKey (从 stdin 的 init 消息)             │
+│    → 调用 @ai-sdk/openai-compatible                 │
+│    → 流式 SSE 请求 → 云端 LLM 供应商                  │
+│    → 逐 token 回传 JSONL ChatChunk                   │
+│                                                     │
+│  支持的供应商（任意 OpenAI 兼容端点）：                │
+│    OpenAI / DeepSeek / Cerebras / xAI / Together AI  │
+│    / 本地 Ollama / LM Studio / vLLM / 自定义端点      │
+└─────────────────────────────────────────────────────┘
+```
+
+---
+
+## 三、JSONL 通信协议
+
+Rust 主进程与 gateway.mjs 之间通过 **stdin/stdout JSONL**（每行一个 JSON 对象）通信。
+
+### 3.1 初始化握手
+
+Rust 启动 gateway.mjs 后，先发送一条 `init` 消息：
+
+```jsonl
+{"type":"init","apiKey":"sk-...","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","provider":"openai-compatible"}
+```
+
+gateway.mjs 收到后初始化 `@ai-sdk/openai-compatible` provider，返回确认：
+
+```jsonl
+{"type":"ready"}
+```
+
+### 3.2 聊天请求
+
+```jsonl
+{"type":"chat","messages":[{"role":"system","content":"..."},{"role":"user","content":"..."}]}
+```
+
+### 3.3 流式响应
+
+gateway.mjs 逐 token 回传：
+
+```jsonl
+{"type":"chunk","content":"你"}
+{"type":"chunk","content":"好"}
+{"type":"chunk","content":"！"}
+{"type":"done"}
+```
+
+### 3.4 错误
+
+```jsonl
+{"type":"error","message":"API key invalid","code":"auth_error"}
+```
+
+详细协议规范见 [`.trellis/spec/backend/brain-rpc-protocol.md`](../.trellis/spec/backend/brain-rpc-protocol.md)。
+
+---
+
+## 四、密钥与配置管理
+
+### 4.1 物理分离原则
+
+| 数据 | 存储位置 | 谁能读取 | 谁能写入 |
+|---|---|---|---|
+| API key | Windows Credential Manager（via `keyring` crate） | `credentials.rs` 仅 | 设置面板（用户输入 → `credentials.rs`） |
+| baseUrl / model / provider | `%APPDATA%/aihelper/brain-config.json` | `config.rs` | 设置面板（用户输入 → `config.rs`） |
+
+**API key 永远不写入 JSON 文件、不进入 Rust 全局状态、不打日志**。它只在 `credentials.rs::get_api_key()` 被调用时从系统存储读出，通过 stdin 传给 gateway.mjs 子进程。
+
+### 4.2 配置优先级
+
+`lib.rs::resolve_brain_config()` 按以下优先级解析配置：
+
+1. **已保存的本地配置文件**（`brain-config.json`）——用户上次在设置面板保存过的
+2. **环境变量**（`BRAIN_BASE_URL` / `BRAIN_MODEL` / `BRAIN_PROVIDER`）——开发/测试场景快速指定
+3. **空默认值**——`provider` 默认 `"openai-compatible"`，其余留空；留空时 gateway.mjs 会返回明确的 `error` 消息，不会静默失败
+
+### 4.3 gateway.mjs 脚本路径解析
+
+```rust
+// lib.rs::resolve_gateway_script_path()
+match std::env::var_os("AIHELPER_BRAIN_GATEWAY") {
+    Some(p) => PathBuf::from(p),           // 打包后正式路径
+    None => PathBuf::from("src/brain_bridge/gateway/gateway.mjs"),  // dev 期
+}
+```
+
+---
+
+## 五、BrainBridge 门面
+
+`BrainBridge` 是一个 `Clone` 的句柄类型（内部 `Arc`），多个模块持有同一个实例：
+
+```rust
+// brain_bridge/mod.rs（简化示意）
+pub struct BrainBridge {
+    inner: Arc<BrainBridgeInner>,
+}
+
+struct BrainBridgeInner {
+    tx: tokio::sync::mpsc::Sender<EngineCommand>,  // 发指令给 rpc_client
+    prompt_lock: tokio::sync::Mutex<()>,            // 请求串行化
+    child: tokio::sync::Mutex<Option<Child>>,       // 子进程 handle
+}
+```
+
+### 5.1 chat_stream()
+
+```rust
+pub async fn chat_stream(&self, messages: Vec<ChatMessage>) -> Result<ChatStream, BrainError>
+```
+
+- 获取 `prompt_lock`（串行化，保证同一时刻只有一个 LLM 请求在飞）
+- 通过 `rpc_client` 发送 JSONL `ChatRequest`
+- 返回一个 `ChatStream`（异步迭代器），逐 token yield
+- 调用方（commands.rs / companion_reactor）消费 stream → emit Tauri 事件给前端
+
+### 5.2 shutdown_sync()
+
+应用退出时（`RunEvent::Exit`）同步 kill gateway.mjs 子进程，不留孤儿。
+
+---
+
+## 六、子进程生命周期
+
+### 6.1 启动
+
+```rust
+// brain_bridge/sidecar.rs
+let child = tokio::process::Command::new("node")
+    .arg(gateway_script_path)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()?;
+```
+
+### 6.2 监控
+
+- `rpc_client.rs` 持续读取 stdout，按 `\n` 切割 JSONL 消息。
+- 子进程异常退出时，stdout 读到 EOF——`rpc_client` 返回错误，调用方处理降级。
+- **当前 MVP 阶段不实现自动重启**（见 `architecture-reliability.md` 的规划）。
+
+### 6.3 退出
+
+```rust
+// lib.rs RunEvent::Exit 回调
+brain_bridge_for_exit.shutdown_sync();
+```
+
+同步 kill 子进程，确保应用退出时不残留 Node.js 进程。
+
+---
+
+## 七、与各模块的关系
+
+| 调用方 | 调用方式 | 说明 |
+|---|---|---|
+| `commands.rs::send_chat_message` | `brain_bridge.chat_stream(messages)` | 用户主动对话，流式回复 emit 给前端 |
+| `companion_reactor::reactor` | `brain_bridge.chat_stream(prompt + persona)` | 陪伴反应，流式 emit companion-reaction 给前端 |
+| `voice`（未来） | `brain_bridge.chat_stream(transcript)` | 语音转文字后复用同一网关做 LLM 推理 |
+| `memory::summary`（未来） | `brain_bridge.chat_stream(history → summarize)` | 滚动摘要压缩，调 brain_bridge 做总结 |
+
+所有调用方共享同一个 `BrainBridge` 实例，`prompt_lock` 保证串行化。
+
+---
+
+## 八、故障模式与处理
+
+| 故障 | 表现 | 处理 |
+|---|---|---|
+| gateway.mjs 启动失败 | 子进程 spawn 返回错误 | `BrainBridge::new()` panic，应用无法启动（用户看到明确错误） |
+| API key 未配置 | gateway.mjs 返回 `{"type":"error","code":"auth_error"}` | 前端提示用户在设置面板配置 API key |
+| 云端 API 超时 | gateway.mjs 长时间无输出 | 调用方设置 `tokio::time::timeout`，超时后返回错误 |
+| 云端 API 限流（429） | gateway.mjs 返回 `{"type":"error","code":"rate_limit"}` | 调用方返回错误，前端提示"请求量过大" |
+| gateway.mjs 崩溃 | stdout EOF | `rpc_client` 返回错误，调用方降级处理（MVP 阶段不自动重启） |
+| 网络不可达 | gateway.mjs 请求失败返回 error | 前端提示"网络不可用" |
+
+详细可靠性设计见 [`architecture-reliability.md`](./architecture-reliability.md)。
+
+---
+
+## 九、开放问题
+
+- **gateway.mjs 打包**：当前 dev 期从 `src/brain_bridge/gateway/gateway.mjs` 相对路径加载；正式打包需要把 Node runtime + gateway.mjs + node_modules 一起打进应用（类似 Tauri sidecar 机制），用户无需预装 Node.js。
+- **自动重启策略**：gateway.mjs 崩溃后当前不自动重启，需要补退避重启策略（见 `architecture-reliability.md`）。
+- **多模型支持**：当前只支持单一 baseUrl+model 配置；未来可能需要"对话用大模型、摘要用小模型"的多模型路由——届时需要在 brain-config.json 里扩展多模型配置，gateway.mjs 支持按用途选择模型。
+- **请求超时参数**：当前没有为不同调用方设置差异化超时（陪伴反应可以等更久，语音必须快速返回），需要在 chat_stream API 里加可选超时参数。
+
+---
+
+*文档版本：v2.0 · 最后更新：2026-07-16（全量重写：移除 Pi/本地 MoE 模型拓扑/显存调度章节，重写为 brain_bridge 网关架构文档——Node.js gateway.mjs 子进程、JSONL 协议、OpenAI 兼容 SSE、keyring 密钥管理、brain-config.json 配置）*
