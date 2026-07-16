@@ -12,6 +12,8 @@
 
 use crate::brain_bridge::{BrainBridge, ChatMessage, RpcEvent};
 use crate::event_bus::{ChatMessageData, ChatRole, Event, EventBus, Scene};
+use crate::memory::session::SharedSession;
+use crate::memory::store::Turn;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::Emitter;
@@ -40,6 +42,8 @@ pub struct AppState {
     pub brain_bridge: BrainBridge,
     /// 感知暂停标志（perception 任务与 `set_perception_paused` 命令共享）。
     pub paused: Arc<AtomicBool>,
+    /// 记忆子系统：ConversationSession（热区窗口 + 摘要 + 持久化）。
+    pub session: SharedSession,
 }
 
 /// 感知更新前端载荷（Tauri 事件 `perception-update`，**UI 安全**）。
@@ -99,11 +103,13 @@ async fn send_chat_message_impl(
         text: message.clone(),
     }));
 
-    // 当前只传入这一句话（无历史上下文）——`07-16-memory-subsystem-mvp` 落地后，
-    // 这里会改成传入"滑动窗口原文 + 摘要"拼好的 `Vec<ChatMessage>`，`brain_bridge`
-    // 本身早已支持多条消息，接口不需要再改。
+    // 从记忆子系统组装上下文（摘要 + 热区原文 + 当前消息）。
+    let messages = {
+        let session = state.session.lock().await;
+        session.build_messages(&message)
+    };
     let mut rx = bridge
-        .send_prompt(&[ChatMessage::user(message.clone())])
+        .send_prompt(&messages)
         .await
         .map_err(|e| {
             // 启动/发送失败：经 Channel 通知前端，同时把错误字符串作为命令返回值。
@@ -148,11 +154,30 @@ async fn send_chat_message_impl(
     if !assistant_text.is_empty() {
         bus.publish(Event::ChatMessage(ChatMessageData {
             role: ChatRole::Assistant,
-            text: assistant_text,
+            text: assistant_text.clone(),
         }));
+
+        // 持久化 + 更新热区 + 可能触发增量摘要。
+        // 失败不阻塞用户对话——log warn 即可。
+        let mut session = state.session.lock().await;
+        if let Err(e) = session.add_turn(&bridge, &message, &assistant_text).await {
+            tracing::warn!(error = %e, "failed to persist conversation turn");
+        }
     }
 
     Ok(())
+}
+
+/// 获取对话历史（供前端启动时加载）。
+#[tauri::command]
+pub async fn get_conversation_history(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<Turn>, String> {
+    let session = state.session.lock().await;
+    session
+        .get_history()
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// 设置感知暂停/恢复。
@@ -344,26 +369,41 @@ mod tests {
             .join("gateway.mjs")
     }
 
-    /// 构造一个可测试的 `AppState`。
-    fn test_app_state(brain_bridge: BrainBridge) -> AppState {
+    /// 构造一个可测试的 `AppState`（内存数据库，不落盘）。
+    async fn test_app_state(brain_bridge: BrainBridge) -> AppState {
+        let store = Arc::new(
+            crate::memory::store::MemoryStore::open_in_memory()
+                .await
+                .expect("failed to open in-memory test db"),
+        );
+        let session = Arc::new(tokio::sync::Mutex::new(
+            crate::memory::session::ConversationSession::load(
+                store,
+                "default",
+                crate::memory::session::SessionConfig::default(),
+            )
+            .await
+            .expect("failed to load test session"),
+        ));
         AppState {
             bus: EventBus::new(),
             brain_bridge,
             paused: Arc::new(AtomicBool::new(false)),
+            session,
         }
     }
 
     /// 端到端：`get_brain_settings_impl` 应该正确回显 `BrainBridge` 当前持有的配置，
     /// 且不因 credential store 里没有密钥而报错（回显 `has_api_key: false`）。
-    #[test]
-    fn get_brain_settings_impl_reflects_current_config() {
+    #[tokio::test]
+    async fn get_brain_settings_impl_reflects_current_config() {
         let config = BrainConfig {
             base_url: "http://127.0.0.1:4001/v1".to_string(),
             model: "cloud-mock-model".to_string(),
             provider: "openai-compatible".to_string(),
         };
         let bridge = BrainBridge::new(gateway_script_path(), config);
-        let state = test_app_state(bridge);
+        let state = test_app_state(bridge).await;
 
         let settings = get_brain_settings_impl(&state).expect("should succeed");
         assert_eq!(settings.base_url, "http://127.0.0.1:4001/v1");
@@ -399,7 +439,7 @@ mod tests {
             provider: "openai-compatible".to_string(),
         };
         let bridge = BrainBridge::new(gateway_script_path(), config);
-        let state = test_app_state(bridge);
+        let state = test_app_state(bridge).await;
 
         // 起一轮，确保子进程真的存活（否则 configure() 只更新内存，验证不到"热切"）。
         // fail-fast：收到 Error 立刻 panic 并带上错误内容，不能只等 End、
@@ -506,7 +546,7 @@ mod tests {
             provider: "openai-compatible".to_string(),
         };
         let bridge = BrainBridge::new(gateway_script_path(), config);
-        let state = test_app_state(bridge);
+        let state = test_app_state(bridge).await;
 
         // 订阅 EventBus，验证 send_chat_message_impl 确实 publish 了用户消息 + 助手回复
         // （这是 BrainBridge 单独测试覆盖不到的部分——EventBus 集成是 commands.rs 自己的职责）。

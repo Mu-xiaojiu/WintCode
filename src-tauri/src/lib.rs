@@ -11,6 +11,8 @@ use crate::commands::AppState;
 use crate::event_bus::EventBus;
 use crate::perception::foreground_hook::{self, ForegroundHookHandle};
 use crate::brain_bridge::{BrainBridge, BrainConfig};
+use crate::memory::session::{ConversationSession, SessionConfig};
+use crate::memory::store::MemoryStore;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -64,6 +66,26 @@ pub fn run() {
     let brain_bridge_for_exit = brain_bridge.clone();
     let paused = Arc::new(AtomicBool::new(false));
 
+    // 记忆子系统：初始化 SQLite + ConversationSession。
+    // DB 路径：%APPDATA%/aihelper/conversation.db（与 brain-config.json 同目录）。
+    let session = tauri::async_runtime::block_on(async {
+        let db_dir = dirs_next::data_dir()
+            .unwrap_or_else(|| std::path::PathBuf::from("."))
+            .join("aihelper");
+        let _ = std::fs::create_dir_all(&db_dir);
+        let db_path = db_dir.join("conversation.db");
+        let store = Arc::new(
+            MemoryStore::open(&db_path)
+                .await
+                .expect("failed to open conversation database"),
+        );
+        Arc::new(tokio::sync::Mutex::new(
+            ConversationSession::load(store, "default", SessionConfig::default())
+                .await
+                .expect("failed to load conversation session"),
+        ))
+    });
+
     // hook handle 生命周期：setup 里起 hook（拿 receiver），Exit 回调里 shutdown。
     // 用 Arc<Mutex<Option<...>>> 在两处共享——setup 写入、Exit take 出来 shutdown。
     // （ForegroundHookHandle::shutdown 是 &mut self 且 take 内部 stop/join，无法 clone，
@@ -76,6 +98,7 @@ pub fn run() {
             bus: bus.clone(),
             brain_bridge,
             paused: paused.clone(),
+            session,
         })
         .invoke_handler(tauri::generate_handler![
             greet,
@@ -83,7 +106,8 @@ pub fn run() {
             commands::set_perception_paused,
             commands::get_brain_settings,
             commands::save_brain_settings,
-            commands::clear_brain_api_key
+            commands::clear_brain_api_key,
+            commands::get_conversation_history
         ])
         .setup({
             let bus = bus.clone();

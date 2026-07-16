@@ -38,3 +38,5 @@ keyring = { version = "4.1.5", default-features = false, features = ["windows-na
 # SQLite 持久化（记忆子系统 MVP：对话历史 + 摘要 + 事实表骨架）。bundled 自带 SQLite C 源码，
 # 不需要系统安装 SQLite，代价是首次编译慢（约 +30s）。
 rusqlite = { version = "0.32", features = ["bundled"] }
+# 获取系统目录（%APPDATA% 等），用于 conversation.db 路径解析
+dirs-next = "2"
