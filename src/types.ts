@@ -74,3 +74,14 @@ export interface Live2DModel {
   motionCount: number;
   expressionCount: number;
 }
+
+// 语音状态（对齐 `voice::VoiceState`，serde rename_all = "snake_case"）。
+export type VoiceState = "idle" | "listening" | "processing" | "speaking";
+
+// 语音管线音频参数（对齐 `voice::VoiceConfig`，serde rename_all = "camelCase"）。
+// **不含 LLM 配置**——语音场景的 LLM 调用走共享的 BrainBridge。
+export interface VoiceConfig {
+  sampleRate: number;
+  frameDurationMs: number;
+  vadSilenceThresholdMs: number;
+}

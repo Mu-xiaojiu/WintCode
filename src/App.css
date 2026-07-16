@@ -182,6 +182,48 @@ button:disabled {
   border: 1px solid #d0d0d0;
 }
 
+/* 语音状态指示器（骨架占位） */
+.voice-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 999px;
+  background-color: #ffffff;
+  font-size: 0.85em;
+  align-self: center;
+}
+
+.voice-indicator[data-state="idle"] {
+  opacity: 0.6;
+}
+
+.voice-indicator[data-state="listening"] {
+  border-color: #39c25e;
+}
+
+.voice-indicator[data-state="processing"] {
+  border-color: #d98a00;
+}
+
+.voice-indicator[data-state="speaking"] {
+  border-color: #396cd8;
+}
+
+.voice-icon {
+  font-size: 1.1em;
+}
+
+.voice-state-label {
+  color: #555;
+}
+
+.voice-config-meta {
+  color: #aaa;
+  font-size: 0.9em;
+}
+
 /* Live2D 形象舞台（地基阶段：占位 SVG + 模型列表 + 引导） */
 .live2d-stage {
   border: 1px solid #e0e0e0;

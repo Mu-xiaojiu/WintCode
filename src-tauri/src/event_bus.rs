@@ -30,13 +30,20 @@ pub enum EventType {
     SystemState,
     ModuleAction,
     ChatMessage,
+    VoiceInputPartial,
+    VoiceInputFinal,
+    AssistantSpeaking,
+    AssistantSpeechDone,
+    InterruptDetected,
 }
 
 /// 总线事件枚举（一次定形，避免后续改枚举牵动核心）。
 ///
 /// 阶段2a 产生 `WindowFocused`；`ChatMessage` 在阶段1 已接入；
 /// `ScreenPerceived`/`SystemState`/`ModuleAction` 仍是前瞻占位，字段在阶段2b/3 接入时再填。
-#[allow(dead_code)] // 前瞻：ScreenPerceived/SystemState/ModuleAction 待阶段2b/3 构造
+/// 语音事件（`VoiceInputPartial` 等）是 `voice-pipeline-scaffold` 定义的前瞻类型，
+/// 本轮不构造，只确保枚举编译通过（对应 `architecture-voice.md` 六、）。
+#[allow(dead_code)] // 前瞻：ScreenPerceived/SystemState/ModuleAction/语音事件 待后续接入
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
@@ -45,6 +52,11 @@ pub enum Event {
     SystemState(SystemStateData),
     ModuleAction(ModuleActionData),
     ChatMessage(ChatMessageData),
+    VoiceInputPartial(VoiceInputPartialData),
+    VoiceInputFinal(VoiceInputFinalData),
+    AssistantSpeaking(AssistantSpeakingData),
+    AssistantSpeechDone(AssistantSpeechDoneData),
+    InterruptDetected(InterruptDetectedData),
 }
 
 impl Event {
@@ -56,6 +68,11 @@ impl Event {
             Event::SystemState(_) => EventType::SystemState,
             Event::ModuleAction(_) => EventType::ModuleAction,
             Event::ChatMessage(_) => EventType::ChatMessage,
+            Event::VoiceInputPartial(_) => EventType::VoiceInputPartial,
+            Event::VoiceInputFinal(_) => EventType::VoiceInputFinal,
+            Event::AssistantSpeaking(_) => EventType::AssistantSpeaking,
+            Event::AssistantSpeechDone(_) => EventType::AssistantSpeechDone,
+            Event::InterruptDetected(_) => EventType::InterruptDetected,
         }
     }
 }
@@ -97,6 +114,35 @@ pub enum ChatRole {
     User,
     Assistant,
 }
+
+// ───────────────────────── 语音事件（architecture-voice.md 六、） ─────────────────────────
+// 前瞻定义：本轮不构造，只确保类型编译通过。
+
+/// 流式识别中间结果（VAD 判定"还在说"时持续输出 partial 文字）。
+#[derive(Debug, Clone, Serialize)]
+pub struct VoiceInputPartialData {
+    /// 当前已识别的部分文字（未定稿，可能随后续帧变化）。
+    pub text: String,
+}
+
+/// 一句话识别完成（VAD 判定 SpeechEnded 后，STT 输出最终文字）。
+#[derive(Debug, Clone, Serialize)]
+pub struct VoiceInputFinalData {
+    /// 这句话的最终识别文字。
+    pub text: String,
+}
+
+/// TTS 开始播放（助手开始说话，供 UI 显示"正在说话"动画）。
+#[derive(Debug, Clone, Serialize)]
+pub struct AssistantSpeakingData {}
+
+/// TTS 播放结束（供 UI 恢复"空闲/监听"状态）。
+#[derive(Debug, Clone, Serialize)]
+pub struct AssistantSpeechDoneData {}
+
+/// 用户打断检测（VAD 在 TTS 播放期间检测到新语音活动 → 中断 TTS + 取消 LLM 生成）。
+#[derive(Debug, Clone, Serialize)]
+pub struct InterruptDetectedData {}
 
 /// 场景判别（对应 architecture.md 4.2 window_tracker 职责）。
 ///

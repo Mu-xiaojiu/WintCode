@@ -5,6 +5,7 @@ import type { ChatStreamEvent, HistoryTurn, CompanionReaction } from "./types";
 import PerceptionIndicator from "./components/PerceptionIndicator";
 import SettingsPanel from "./components/SettingsPanel";
 import Live2DStage from "./components/Live2DStage";
+import VoiceIndicator from "./components/VoiceIndicator";
 import "./App.css";
 
 interface Message {
@@ -121,6 +122,8 @@ function App() {
       )}
 
       <Live2DStage />
+
+      <VoiceIndicator />
 
       <div className="chat-log">
         {messages.map((m, i) => (
