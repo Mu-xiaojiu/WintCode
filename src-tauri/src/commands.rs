@@ -10,7 +10,7 @@
 //! 阶段2a 追加：感知 bridge（订阅 bus 的 `WindowFocused` → emit `perception-update` 给前端，
 //! 只发 UI 安全字段）+ `set_perception_paused` 命令（翻转共享的 paused 标志）。
 
-use crate::brain_bridge::{BrainBridge, ChatMessage, RpcEvent};
+use crate::brain_bridge::{BrainBridge, RpcEvent};
 use crate::event_bus::{ChatMessageData, ChatRole, Event, EventBus, Scene};
 use crate::memory::session::SharedSession;
 use crate::memory::store::Turn;

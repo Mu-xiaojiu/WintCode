@@ -75,8 +75,11 @@ mod tests {
     fn build_reaction_messages_has_system_and_user() {
         let msgs = build_reaction_messages("Code", Scene::Coding);
         assert_eq!(msgs.len(), 2);
-        assert_eq!(msgs[0].role, crate::brain_bridge::ChatRole::System);
-        assert_eq!(msgs[1].role, crate::brain_bridge::ChatRole::User);
+        assert_eq!(
+            msgs[0].role,
+            crate::brain_bridge::protocol::ChatRole::System
+        );
+        assert_eq!(msgs[1].role, crate::brain_bridge::protocol::ChatRole::User);
         assert!(msgs[1].text.contains("写代码"));
         assert!(msgs[1].text.contains("Code"));
     }

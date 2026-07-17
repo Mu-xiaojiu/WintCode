@@ -15,6 +15,6 @@ pub mod config;
 mod sidecar;
 mod credentials;
 
-pub use protocol::{ChatMessage, ChatRole, RpcEvent};
+pub use protocol::{ChatMessage, RpcEvent};
 pub use sidecar::{BrainBridge, BrainConfig};
-pub use credentials::{delete_api_key, get_api_key, has_api_key, set_api_key, CredentialError};
+pub use credentials::{delete_api_key, has_api_key, set_api_key, CredentialError};

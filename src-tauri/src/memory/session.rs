@@ -190,11 +190,13 @@ impl ConversationSession {
     }
 
     /// 当前摘要文本（供调试/测试）。
+    #[cfg(test)]
     pub fn summary(&self) -> &str {
         &self.summary
     }
 
     /// 热区当前条数。
+    #[cfg(test)]
     pub fn hot_window_len(&self) -> usize {
         self.hot_window.len()
     }
@@ -216,13 +218,11 @@ impl ConversationSession {
 
     /// 尝试执行增量摘要。失败时 log warn 跳过，不阻塞对话。
     async fn try_run_summary(&mut self, bridge: &BrainBridge) {
-        // 收集所有未摘要的轮次（从 DB 拉，比从内存可靠）
-        let from_idx = self.summary_covers_up_to + 1;
-        let to_idx = self.next_turn_index - 1; // 当前最后一轮的 assistant 消息
-
-        if from_idx > to_idx {
+        // 只摘要已经滑出热窗口的轮次。仍在 hot_window 中的原文会由 build_messages 直接
+        // 注入上下文；若摘要再次覆盖这些轮次，会造成同一内容以“摘要 + 原文”重复出现。
+        let Some((from_idx, to_idx)) = self.summarizable_range() else {
             return;
-        }
+        };
 
         let turns = match self.store.get_all_turns(&self.session_id).await {
             Ok(t) => t
@@ -266,6 +266,18 @@ impl ConversationSession {
                 tracing::warn!(error = %e, "incremental summary failed, will retry next batch");
             }
         }
+    }
+
+    /// 返回本轮允许摘要的闭区间，只覆盖 hot_window 之前的历史。
+    fn summarizable_range(&self) -> Option<(i64, i64)> {
+        let from_idx = self.summary_covers_up_to + 1;
+        let to_idx = self
+            .hot_window
+            .front()
+            .map(|oldest_hot| oldest_hot.turn_index - 1)
+            .unwrap_or(self.next_turn_index - 1);
+
+        (from_idx <= to_idx).then_some((from_idx, to_idx))
     }
 }
 
@@ -347,7 +359,7 @@ mod tests {
             summary_batch_turns: 100, // 不触发摘要
             meta_compress_threshold: 99999,
         };
-        let (store, mut session) = make_session(config).await;
+        let (store, _session) = make_session(config).await;
 
         // 模拟不调用 add_turn（那需要 BrainBridge），直接操作 store + 手动管理热区
         // 来测试 evict 逻辑——add_turn 的集成测试在 e2e 层做
@@ -419,6 +431,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn summary_range_stops_before_hot_window() {
+        let config = SessionConfig {
+            hot_window_turns: 2,
+            summary_batch_turns: 1,
+            meta_compress_threshold: 99999,
+        };
+        let (_, mut session) = make_session(config).await;
+
+        for turn_index in 0..6 {
+            session.hot_window.push_back(Turn {
+                turn_index,
+                role: if turn_index % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                },
+                text: format!("turn-{turn_index}"),
+                created_at: 0,
+            });
+        }
+        session.next_turn_index = 6;
+        session.trim_hot_window();
+
+        assert_eq!(session.hot_window.front().unwrap().turn_index, 2);
+        assert_eq!(session.summarizable_range(), Some((0, 1)));
+
+        session.summary_covers_up_to = 1;
+        assert_eq!(session.summarizable_range(), None);
+    }
+
+    #[tokio::test]
     async fn assistant_only_message_enters_next_context() {
         let (_, mut session) = make_session(SessionConfig::default()).await;
 
@@ -429,9 +472,12 @@ mod tests {
 
         let msgs = session.build_messages("我就折腾，怎么了？");
         assert_eq!(msgs.len(), 2);
-        assert_eq!(msgs[0].role, crate::brain_bridge::ChatRole::Assistant);
+        assert_eq!(
+            msgs[0].role,
+            crate::brain_bridge::protocol::ChatRole::Assistant
+        );
         assert_eq!(msgs[0].text, "你又开始折腾设置了？");
-        assert_eq!(msgs[1].role, crate::brain_bridge::ChatRole::User);
+        assert_eq!(msgs[1].role, crate::brain_bridge::protocol::ChatRole::User);
         assert_eq!(msgs[1].text, "我就折腾，怎么了？");
     }
 }

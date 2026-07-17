@@ -39,11 +39,10 @@ fn resolve_gateway_script_path() -> PathBuf {
 /// 解析大脑网关的初始配置（baseUrl/model/provider，**不含 apiKey**——密钥走
 /// `brain_bridge::credentials` 的系统安全存储，与这里的非敏感配置物理分开）。
 ///
-/// 优先级：已保存的本地配置文件（`brain_bridge::config::load`，用户上次在设置面板保存过）
-/// > 环境变量（`BRAIN_BASE_URL`/`BRAIN_MODEL`/`BRAIN_PROVIDER`，供开发/测试场景快速指定）
-/// > 空默认值（`provider` 默认 `"openai-compatible"`，其余留空——留空时 `spawn_gateway`
-/// 会在 gateway.mjs 侧因缺 baseUrl 而返回明确的 `error` 消息，不会静默失败，
-/// 见 `gateway.mjs` 的 `buildProvider` 校验）。
+/// 优先使用已保存的本地配置文件（`brain_bridge::config::load`，用户上次在设置面板保存过），
+/// 其次读取环境变量（`BRAIN_BASE_URL`/`BRAIN_MODEL`/`BRAIN_PROVIDER`，供开发/测试场景快速
+/// 指定），最后使用空默认值。`provider` 默认 `"openai-compatible"`；其余字段留空时，
+/// `gateway.mjs` 会通过 `buildProvider` 返回明确的配置错误，不会静默失败。
 fn resolve_brain_config() -> BrainConfig {
     if let Some(persisted) = brain_bridge::config::load() {
         return persisted;
