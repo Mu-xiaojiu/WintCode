@@ -1,21 +1,21 @@
 //! AIHelper Tauri 应用入口（对应 design 五）。
 
+mod brain_bridge;
 mod commands;
+mod companion_reactor;
 mod error;
 mod event_bus;
-mod perception;
-mod brain_bridge;
-mod memory;
-mod companion_reactor;
 mod live2d;
+mod memory;
+mod perception;
 mod voice;
 
+use crate::brain_bridge::{BrainBridge, BrainConfig};
 use crate::commands::AppState;
 use crate::event_bus::EventBus;
-use crate::perception::foreground_hook::{self, ForegroundHookHandle};
-use crate::brain_bridge::{BrainBridge, BrainConfig};
 use crate::memory::session::{ConversationSession, SessionConfig};
 use crate::memory::store::MemoryStore;
+use crate::perception::foreground_hook::{self, ForegroundHookHandle};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -51,7 +51,8 @@ fn resolve_brain_config() -> BrainConfig {
     BrainConfig {
         base_url: std::env::var("BRAIN_BASE_URL").unwrap_or_default(),
         model: std::env::var("BRAIN_MODEL").unwrap_or_default(),
-        provider: std::env::var("BRAIN_PROVIDER").unwrap_or_else(|_| "openai-compatible".to_string()),
+        provider: std::env::var("BRAIN_PROVIDER")
+            .unwrap_or_else(|_| "openai-compatible".to_string()),
     }
 }
 
@@ -101,7 +102,7 @@ pub fn run() {
             bus: bus.clone(),
             brain_bridge: brain_bridge.clone(),
             paused: paused.clone(),
-            session,
+            session: session.clone(),
         })
         .invoke_handler(tauri::generate_handler![
             greet,
@@ -121,6 +122,7 @@ pub fn run() {
             let paused = paused.clone();
             let hook_slot = hook_handle_slot.clone();
             let brain_bridge_for_reactor = brain_bridge.clone();
+            let session_for_reactor = session.clone();
             move |app| {
                 // 起前台窗口 hook（专用 OS 线程 + SetWinEventHook），拿 receiver。
                 let (hook_rx, hook_handle) = foreground_hook::start();
@@ -158,6 +160,7 @@ pub fn run() {
                     app.handle().clone(),
                     bus.clone(),
                     brain_bridge_for_reactor.clone(),
+                    session_for_reactor.clone(),
                     companion_reactor::CompanionReactorConfig::default(),
                 ));
 

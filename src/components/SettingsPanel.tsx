@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { BrainSettings } from "../types";
+import type { BrainProvider, BrainSettings } from "../types";
 
 // 大脑网关设置面板（最简版，对应 07-16-brain-bridge-gateway 阶段3）。
 //
@@ -15,10 +15,19 @@ interface Props {
   onClose: () => void;
 }
 
+const DEFAULT_PROVIDER: BrainProvider = "openai-compatible";
+const SUPPORTED_PROVIDERS: Array<{ value: BrainProvider; label: string }> = [
+  { value: "openai-compatible", label: "OpenAI-compatible" },
+];
+
+function isSupportedProvider(value: string): value is BrainProvider {
+  return SUPPORTED_PROVIDERS.some((provider) => provider.value === value);
+}
+
 export default function SettingsPanel({ onClose }: Props) {
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
-  const [provider, setProvider] = useState("openai-compatible");
+  const [provider, setProvider] = useState<BrainProvider>(DEFAULT_PROVIDER);
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [hasApiKey, setHasApiKey] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -33,7 +42,7 @@ export default function SettingsPanel({ onClose }: Props) {
         if (cancelled) return;
         setBaseUrl(s.baseUrl);
         setModel(s.model);
-        setProvider(s.provider);
+        setProvider(isSupportedProvider(s.provider) ? s.provider : DEFAULT_PROVIDER);
         setHasApiKey(s.hasApiKey);
       })
       .catch((err) => {
@@ -119,11 +128,19 @@ export default function SettingsPanel({ onClose }: Props) {
 
           <label>
             Provider
-            <input
+            <select
               value={provider}
-              onChange={(e) => setProvider(e.currentTarget.value)}
-              placeholder="openai-compatible"
-            />
+              onChange={(e) => {
+                const next = e.currentTarget.value;
+                if (isSupportedProvider(next)) setProvider(next);
+              }}
+            >
+              {SUPPORTED_PROVIDERS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label>

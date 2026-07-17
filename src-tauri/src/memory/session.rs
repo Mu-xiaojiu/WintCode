@@ -145,20 +145,41 @@ impl ConversationSession {
         });
 
         // 3. 热区超限：滑出旧消息
-        let max_messages = self.config.hot_window_turns * 2;
-        while self.hot_window.len() > max_messages {
-            // 滑出的是一对 user+assistant（一轮）
-            let slipped: Vec<Turn> = (0..2).filter_map(|_| self.hot_window.pop_front()).collect();
-            if slipped.len() == 2 {
-                self.unsummarized_slipped_turns += 1;
-            }
-        }
+        self.trim_hot_window();
 
         // 4. 检查是否触发增量摘要
         if self.unsummarized_slipped_turns >= self.config.summary_batch_turns {
             self.try_run_summary(bridge).await;
         }
 
+        self.next_turn_index = assistant_idx + 1;
+        Ok(())
+    }
+
+    /// Companion 主动吐槽等"助手先开口"消息完成后调用：持久化 + 进入热区。
+    ///
+    /// 这类消息没有对应的用户输入，但它仍然是会话的一部分；后续用户回怼时，
+    /// `build_messages()` 会把这条 assistant 消息作为上下文带给模型。
+    pub async fn add_assistant_message(&mut self, assistant_text: &str) -> anyhow::Result<()> {
+        let assistant_idx = self.next_turn_index;
+
+        self.store
+            .insert_turn(
+                &self.session_id,
+                assistant_idx,
+                Role::Assistant,
+                assistant_text,
+            )
+            .await?;
+
+        self.hot_window.push_back(Turn {
+            turn_index: assistant_idx,
+            role: Role::Assistant,
+            text: assistant_text.to_string(),
+            created_at: chrono_now(),
+        });
+
+        self.trim_hot_window();
         self.next_turn_index = assistant_idx + 1;
         Ok(())
     }
@@ -176,6 +197,21 @@ impl ConversationSession {
     /// 热区当前条数。
     pub fn hot_window_len(&self) -> usize {
         self.hot_window.len()
+    }
+
+    fn trim_hot_window(&mut self) {
+        let max_messages = self.config.hot_window_turns * 2;
+        let mut slipped_messages = 0usize;
+        while self.hot_window.len() > max_messages {
+            if self.hot_window.pop_front().is_some() {
+                slipped_messages += 1;
+            }
+        }
+        if slipped_messages > 0 {
+            // 原设计按"一轮=user+assistant两条消息"计数。Companion 主动消息会产生
+            // assistant-only turn，这里向上取整，保证滑出内容不会长期不触发摘要。
+            self.unsummarized_slipped_turns += slipped_messages.div_ceil(2);
+        }
     }
 
     /// 尝试执行增量摘要。失败时 log warn 跳过，不阻塞对话。
@@ -333,11 +369,15 @@ mod tests {
             .unwrap();
 
         // 加载回来，热区应该只有最近 2 条（1 轮）
-        let session2 = ConversationSession::load(store.clone(), "default", SessionConfig {
-            hot_window_turns: 1,
-            summary_batch_turns: 100,
-            meta_compress_threshold: 99999,
-        })
+        let session2 = ConversationSession::load(
+            store.clone(),
+            "default",
+            SessionConfig {
+                hot_window_turns: 1,
+                summary_batch_turns: 100,
+                meta_compress_threshold: 99999,
+            },
+        )
         .await
         .unwrap();
 
@@ -376,5 +416,22 @@ mod tests {
         assert_eq!(session.summary(), "历史摘要");
         assert_eq!(session.hot_window_len(), 2);
         assert_eq!(session.next_turn_index, 2);
+    }
+
+    #[tokio::test]
+    async fn assistant_only_message_enters_next_context() {
+        let (_, mut session) = make_session(SessionConfig::default()).await;
+
+        session
+            .add_assistant_message("你又开始折腾设置了？")
+            .await
+            .unwrap();
+
+        let msgs = session.build_messages("我就折腾，怎么了？");
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0].role, crate::brain_bridge::ChatRole::Assistant);
+        assert_eq!(msgs[0].text, "你又开始折腾设置了？");
+        assert_eq!(msgs[1].role, crate::brain_bridge::ChatRole::User);
+        assert_eq!(msgs[1].text, "我就折腾，怎么了？");
     }
 }

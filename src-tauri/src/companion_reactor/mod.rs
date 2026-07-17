@@ -1,7 +1,7 @@
 //! Companion 反应器模块（对应 PRD `07-16-companion-reactor`）。
 //!
 //! 职责：订阅 EventBus 的感知事件 → 冷却/概率闸门过滤 → 调用 brain_bridge 生成吐槽 →
-//! emit `companion-reaction` 给前端。
+//! 写入 ConversationSession → emit `companion-reaction` 给前端聊天框。
 //!
 //! 组成：
 //!   - `reactor`：闸门逻辑（`CompanionReactor`、`CompanionReactorConfig`、`should_react`）
@@ -23,10 +23,14 @@ pub mod reactor;
 pub use reactor::{CompanionReactor, CompanionReactorConfig};
 
 use crate::brain_bridge::{BrainBridge, RpcEvent};
-use crate::event_bus::{Event, EventBus, Scene};
+use crate::event_bus::{ChatMessageData, ChatRole, Event, EventBus, Scene};
+use crate::memory::session::SharedSession;
 use tauri::Emitter;
 
 /// 前端反应载荷（Tauri 事件 `companion-reaction`，**UI 安全**）。
+///
+/// 前端把它作为一条 assistant 消息追加进聊天框；后端也会先写入
+/// `ConversationSession`，确保用户接着回怼时模型能看到这句吐槽。
 ///
 /// serde camelCase 对齐前端 `src/types.ts` 的 `CompanionReaction`。
 #[derive(Debug, Clone, serde::Serialize)]
@@ -78,12 +82,13 @@ fn init_seed() -> u64 {
 ///   3. `blocked == true`（敏感窗口）→ 跳过。
 ///   4. `CompanionReactor::should_react(scene, roll)` → false → 跳过。
 ///   5. 构建 prompt（人设 + 场景上下文）→ `brain_bridge.send_prompt`。
-///   6. 收集 delta → 拼成完整文本 → emit `companion-reaction` 给前端。
+///   6. 收集 delta → 拼成完整文本 → 写入 ConversationSession → emit 给前端聊天框。
 ///   7. 失败（网关错误/超时）→ 静默跳过（log warn）。
 pub async fn run_companion_reactor(
     app: tauri::AppHandle,
     bus: EventBus,
     bridge: BrainBridge,
+    session: SharedSession,
     config: CompanionReactorConfig,
 ) {
     let mut rx = bus.subscribe();
@@ -145,8 +150,19 @@ pub async fn run_companion_reactor(
             }
         };
 
-        // 有内容则 emit 给前端。
+        // 有内容则先写入会话，再 emit 给前端。
         if let Some(text) = reply {
+            {
+                let mut session = session.lock().await;
+                if let Err(e) = session.add_assistant_message(&text).await {
+                    tracing::warn!(error = %e, "companion reactor: failed to persist reaction");
+                }
+            }
+            bus.publish(Event::ChatMessage(ChatMessageData {
+                role: ChatRole::Assistant,
+                text: text.clone(),
+            }));
+
             let timestamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)

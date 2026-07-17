@@ -36,6 +36,9 @@ export interface ScreenCaptured {
   capturedAt: number;
 }
 
+// 大脑网关 Provider（当前 gateway.mjs 只实现 openai-compatible）。
+export type BrainProvider = "openai-compatible";
+
 // 大脑网关设置（对齐 `commands.rs` 的 `BrainSettingsPayload`，serde rename_all = "camelCase"）。
 // `get_brain_settings` 命令的返回值——**不含 apiKey 明文**，`hasApiKey` 只是布尔状态。
 export interface BrainSettings {
