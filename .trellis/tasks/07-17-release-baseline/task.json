@@ -1,0 +1,31 @@
+{
+  "id": "release-baseline",
+  "name": "release-baseline",
+  "title": "发布基线：Brain sidecar 自包含打包 + 启动诊断 + CI",
+  "description": "让安装包在未安装 Node.js 的干净 Windows 环境中完成流式聊天",
+  "status": "planning",
+  "dev_type": "backend",
+  "scope": "cross-layer",
+  "package": "desktop",
+  "priority": "P0",
+  "creator": "Master",
+  "assignee": "Master",
+  "createdAt": "2026-07-17",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "07-16-mvp-pivot-companion",
+  "relatedFiles": [
+    "src-tauri/src/brain_bridge/sidecar.rs",
+    "src-tauri/src/brain_bridge/gateway/",
+    "src-tauri/tauri.conf.json",
+    ".github/workflows/"
+  ],
+  "notes": "必须在无 Node.js 的干净 Windows 环境验收",
+  "meta": {}
+}

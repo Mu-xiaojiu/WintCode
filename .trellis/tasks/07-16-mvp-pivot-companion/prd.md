@@ -85,10 +85,10 @@ MVP 过渡期临时方案，`architecture-brain.md` 早已定性"Pi 不该兼任
 
 ## Acceptance Criteria（父任务级，验证"转型完成"而非某个子任务）
 
-- [ ] `pi_bridge`、`pi-extensions/glm-provider.ts`、`spike/pi-glm/` 从代码库中移除
-- [ ] 聊天功能通过 `brain_bridge` 走通端到端（至少验证一个云端 provider + 一个本地/反代 provider）
-- [ ] 应用重启后，此前的对话历史仍可见/仍影响后续回复（持久化验证）
+- [x] `pi_bridge`、`pi-extensions/glm-provider.ts`、`spike/pi-glm/` 从代码库中移除
+- [x] 聊天功能通过 `brain_bridge` 走通端到端（至少验证一个云端 provider + 一个本地/反代 provider）
+- [x] 应用重启后，此前的对话历史仍可见/仍影响后续回复（持久化验证）
 - [ ] 连续对话若干轮后（触发至少一次窗口滑出），回复仍能正确引用较早轮次提到的具体事实
       （验证"分辨率衰减"没有变成"一压就忘"）
-- [ ] 屏幕感知触发的吐槽有冷却/概率闸门，不会每次切窗口必发一条
-- [ ] `docs/architecture*.md` 不再出现"code_advisor 给代码建议"这个已废弃的定位描述
+- [x] 屏幕感知触发的吐槽有冷却/概率闸门，不会每次切窗口必发一条
+- [x] `docs/architecture*.md` 不再出现"code_advisor 给代码建议"这个已废弃的定位描述

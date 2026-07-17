@@ -2,8 +2,8 @@
   "id": "mvp-pivot-companion",
   "name": "mvp-pivot-companion",
   "title": "MVP转型：砍代码手臂+通用大脑接入+companion化",
-  "description": "",
-  "status": "planning",
+  "description": "Companion 主干已形成，继续推进发布、视觉、Live2D 和语音闭环",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -24,10 +24,11 @@
     "07-16-companion-reactor",
     "07-16-live2d-importer-foundation",
     "07-16-voice-pipeline-scaffold",
-    "07-16-docs-architecture-rewrite"
+    "07-16-docs-architecture-rewrite",
+    "07-17-release-baseline"
   ],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "开发环境核心约 65%，可发布度约 35%；下一项为 P0 release-baseline",
   "meta": {}
 }
